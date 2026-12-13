@@ -5,10 +5,10 @@ import { useLayoutEffect, useState } from 'react';
  * scaling a fixed viewBox, so SVG text stays at its true font size however
  * narrow the card is.
  */
-export default function useWidth(fallback = 620) {
+export default function useWidth(fallback = 620): [(el: HTMLElement | null) => void, number] {
   // A callback ref, so measuring starts whenever the element appears (a chart
   // may render an empty state first and mount its wrapper later).
-  const [el, ref] = useState(null);
+  const [el, ref] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(fallback);
 
   useLayoutEffect(() => {

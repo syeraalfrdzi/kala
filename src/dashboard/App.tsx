@@ -12,15 +12,17 @@ import {
   formatDuration,
   formatHour,
 } from "../lib/time.ts";
-import TopDomains from "./components/TopDomains.jsx";
-import HourChart from "./components/HourChart.jsx";
-import TrendChart from "./components/TrendChart.jsx";
-import DomainTable from "./components/DomainTable.jsx";
-import SettingsPanel from "./components/SettingsPanel.jsx";
-import DataPanel from "./components/DataPanel.jsx";
-import BlockSetsPanel from "./components/BlockSetsPanel.jsx";
+import type { DayRow, Settings } from "../lib/db.ts";
+import TopDomains from "./components/TopDomains.tsx";
+import HourChart from "./components/HourChart.tsx";
+import TrendChart from "./components/TrendChart.tsx";
+import DomainTable from "./components/DomainTable.tsx";
+import type { DomainSummary, PathSummary } from "./components/DomainTable.tsx";
+import SettingsPanel from "./components/SettingsPanel.tsx";
+import DataPanel from "./components/DataPanel.tsx";
+import BlockSetsPanel from "./components/BlockSetsPanel.tsx";
 import { UNCATEGORIZED, categoryList } from "../lib/categories.ts";
-import { useDialog } from "../ui/Dialog.jsx";
+import { useDialog } from "../ui/Dialog.tsx";
 
 const RANGES = [
   { id: "today", label: "Today", days: 1 },
@@ -29,7 +31,7 @@ const RANGES = [
   { id: "all", label: "All time", days: 0 },
 ];
 
-const notifyWorker = (type) => {
+const notifyWorker = (type: "flushNow" | "settingsChanged") => {
   try {
     chrome.runtime.sendMessage({ type }, () => void chrome.runtime.lastError);
   } catch {
@@ -49,16 +51,16 @@ export default function App() {
   const [deepLink] = useState(readDeepLink);
   const [rangeId, setRangeId] = useState(deepLink.query ? "today" : "7");
   const [tab, setTab] = useState(deepLink.tab);
-  const [rows, setRows] = useState([]);
-  const [todayRows, setTodayRows] = useState([]);
-  const [allRows, setAllRows] = useState([]);
-  const [settings, setSettings] = useState(null);
+  const [rows, setRows] = useState<DayRow[]>([]);
+  const [todayRows, setTodayRows] = useState<DayRow[]>([]);
+  const [allRows, setAllRows] = useState<DayRow[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const ask = useDialog();
 
   const load = useCallback(async () => {
     setLoading(true);
-    const range = RANGES.find((r) => r.id === rangeId);
+    const range = RANGES.find((r) => r.id === rangeId)!;
     // The whole database is loaded too: the Data tab describes all of it,
     // whatever range is selected.
     const [data, today, cfg, all] = await Promise.all([
@@ -90,7 +92,7 @@ export default function App() {
     const domainRows = rows.filter((r) => r.level === "domain");
     const pathRows = rows.filter((r) => r.level === "path");
 
-    const byDomain = new Map();
+    const byDomain = new Map<string, DomainSummary>();
     for (const r of domainRows) {
       const cur = byDomain.get(r.domain) || {
         domain: r.domain,
@@ -108,8 +110,8 @@ export default function App() {
       if (cur) cur.todaySeconds = r.seconds;
     }
 
-    const paths = {};
-    const pathAgg = new Map();
+    const paths: Record<string, PathSummary[]> = {};
+    const pathAgg = new Map<string, PathSummary>();
     for (const r of pathRows) {
       const key = `${r.domain}|${r.path}`;
       const cur = pathAgg.get(key) || {
@@ -130,16 +132,16 @@ export default function App() {
       list.sort((a, b) => b.seconds - a.seconds),
     );
 
-    const byHour = new Array(24).fill(0);
+    const byHour: number[] = new Array(24).fill(0);
     for (const r of domainRows) {
       for (let h = 0; h < 24; h++) byHour[h] += r.byHour?.[h] || 0;
     }
 
-    const perDate = new Map();
+    const perDate = new Map<string, number>();
     for (const r of domainRows) {
       perDate.set(r.date, (perDate.get(r.date) || 0) + r.seconds);
     }
-    const range = RANGES.find((x) => x.id === rangeId);
+    const range = RANGES.find((x) => x.id === rangeId)!;
     const dates = range.days
       ? lastNDates(range.days)
       : [...perDate.keys()].sort();
@@ -176,13 +178,13 @@ export default function App() {
     };
   }, [allRows]);
 
-  async function patchSettings(patch) {
+  async function patchSettings(patch: Partial<Settings>) {
     const next = await saveSettings(patch);
     setSettings(next);
     notifyWorker("settingsChanged");
   }
 
-  async function handleDelete(domain) {
+  async function handleDelete(domain: string) {
     const ok = await ask({
       title: `Delete ${domain}?`,
       body: "Its entire history is removed, page breakdown included. This cannot be undone.",
@@ -194,26 +196,26 @@ export default function App() {
     load();
   }
 
-  async function handleExclude(domain) {
+  async function handleExclude(domain: string) {
     await patchSettings({
-      excludes: [...new Set([...settings.excludes, domain])],
+      excludes: [...new Set([...settings!.excludes, domain])],
     });
   }
 
-  async function handleSetCategory(domain, name) {
+  async function handleSetCategory(domain: string, name: string) {
     // Always store the choice, "Uncategorized" included, so that it can
     // override a built-in guess.
-    const categories = { ...settings.categories, [domain]: name };
-    const known = categoryList(settings);
+    const categories = { ...settings!.categories, [domain]: name };
+    const known = categoryList(settings!);
     const customCategories =
       name === UNCATEGORIZED || known.includes(name)
-        ? settings.customCategories
-        : [...settings.customCategories, name];
+        ? settings!.customCategories
+        : [...settings!.customCategories, name];
     await patchSettings({ categories, customCategories });
   }
 
-  async function handleSetLimit(domain, minutes) {
-    const limits = { ...settings.limits };
+  async function handleSetLimit(domain: string, minutes: number | null) {
+    const limits = { ...settings!.limits };
     if (minutes) limits[domain] = minutes;
     else delete limits[domain];
     await patchSettings({ limits });
@@ -226,7 +228,7 @@ export default function App() {
       </div>
     );
 
-  const rangeLabel = RANGES.find((r) => r.id === rangeId).label.toLowerCase();
+  const rangeLabel = RANGES.find((r) => r.id === rangeId)!.label.toLowerCase();
   const avgSession = view.totalSessions
     ? view.totalSeconds / view.totalSessions
     : 0;

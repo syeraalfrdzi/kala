@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import MinutesInput from '../../ui/MinutesInput.jsx';
+import MinutesInput from '../../ui/MinutesInput.tsx';
+import type { Settings } from '../../lib/db.ts';
 
-export default function SettingsPanel({ settings, onChange }) {
+interface SettingsPanelProps {
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => Promise<void>;
+}
+
+export default function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
   const [newExclude, setNewExclude] = useState('');
 
-  const set = (patch) => onChange(patch);
+  const set = (patch: Partial<Settings>) => onChange(patch);
 
-  function addExclude(e) {
+  function addExclude(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const d = newExclude.trim().toLowerCase().replace(/^www\./, '').replace(/^https?:\/\//, '').split('/')[0];
     if (!d) return;

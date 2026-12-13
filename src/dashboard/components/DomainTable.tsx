@@ -3,14 +3,44 @@ import { formatDuration } from '../../lib/time.ts';
 import {
   UNCATEGORIZED, categoryList, categoryOf, cleanCategoryName, matchesSearch, totalsByCategory
 } from '../../lib/categories.ts';
-import { useDialog } from '../../ui/Dialog.jsx';
+import { useDialog } from '../../ui/Dialog.tsx';
+import type { Settings } from '../../lib/db.ts';
 
 const NEW_CATEGORY = '__new__';
 
 // One Butter palette tone per category, by position in the list.
 const TONES = ['blue', 'purple', 'pink', 'orange', 'cyan', 'green', 'teal', 'red', 'yellow'];
-const toneOf = (name, names) =>
+const toneOf = (name: string, names: string[]) =>
   name === UNCATEGORIZED ? 'gray' : TONES[Math.max(0, names.indexOf(name)) % TONES.length];
+
+/** One domain's totals over the selected range, plus today's time. */
+export interface DomainSummary {
+  domain: string;
+  seconds: number;
+  sessions: number;
+  todaySeconds: number;
+}
+
+/** One page (path) under a domain, over the selected range. */
+export interface PathSummary {
+  id: string;
+  domain: string;
+  path: string;
+  seconds: number;
+  sessions: number;
+}
+
+interface DomainTableProps {
+  domains: DomainSummary[];
+  paths: Record<string, PathSummary[]>;
+  limits: Settings['limits'];
+  settings: Settings;
+  initialQuery?: string;
+  onDelete: (domain: string) => void;
+  onExclude: (domain: string) => void;
+  onSetLimit: (domain: string, minutes: number | null) => void;
+  onSetCategory: (domain: string, name: string) => void;
+}
 
 /**
  * This table doubles as the accessibility table view: every number shown in
@@ -18,15 +48,15 @@ const toneOf = (name, names) =>
  */
 export default function DomainTable({
   domains, paths, limits, settings, initialQuery = '', onDelete, onExclude, onSetLimit, onSetCategory
-}) {
-  const [open, setOpen] = useState(() => new Set());
-  const [editing, setEditing] = useState(null);
+}: DomainTableProps) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const ask = useDialog();
-  const [filter, setFilter] = useState(null); // category name, or null for all
+  const [filter, setFilter] = useState<string | null>(null); // category name, or null for all
 
   const names = useMemo(() => categoryList(settings), [settings]);
   const rows = useMemo(
@@ -53,7 +83,7 @@ export default function DomainTable({
   const first = (current - 1) * pageSize;
   const pageRows = visible.slice(first, first + pageSize);
 
-  async function pickCategory(domain, value) {
+  async function pickCategory(domain: string, value: string) {
     if (value !== NEW_CATEGORY) return onSetCategory(domain, value);
     const typed = await ask({
       title: 'New category',
@@ -65,7 +95,7 @@ export default function DomainTable({
     if (name) onSetCategory(domain, name);
   }
 
-  function toggle(domain) {
+  function toggle(domain: string) {
     setOpen((prev) => {
       const next = new Set(prev);
       next.has(domain) ? next.delete(domain) : next.add(domain);
@@ -73,12 +103,12 @@ export default function DomainTable({
     });
   }
 
-  function startEdit(domain) {
+  function startEdit(domain: string) {
     setEditing(domain);
     setDraft(limits[domain] ? String(limits[domain]) : '');
   }
 
-  function commitEdit(domain) {
+  function commitEdit(domain: string) {
     const minutes = parseInt(draft, 10);
     onSetLimit(domain, Number.isFinite(minutes) && minutes > 0 ? minutes : null);
     setEditing(null);
@@ -195,13 +225,13 @@ export default function DomainTable({
               </tr>
               {isOpen && kids.map((k) => (
                 <tr className="sub" key={k.id}>
-                  <td colSpan="2">{k.path || '/'}</td>
+                  <td colSpan={2}>{k.path || '/'}</td>
                   <td className="num mono">{formatDuration(k.seconds)}</td>
                   <td className="num mono">{k.sessions}</td>
                   <td className="num mono">
                     {formatDuration(k.sessions ? k.seconds / k.sessions : 0)}
                   </td>
-                  <td colSpan="2" />
+                  <td colSpan={2} />
                 </tr>
               ))}
             </React.Fragment>

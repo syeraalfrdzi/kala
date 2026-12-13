@@ -5,7 +5,14 @@ import React, { useEffect, useState } from 'react';
  * (the field may be empty mid-edit); on blur or Enter the draft is clamped to
  * [min, max] and reported, or thrown away if it is not a number.
  */
-export default function MinutesInput({ value, min = 1, max = 180, onCommit, ...rest }) {
+interface MinutesInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'min' | 'max'> {
+  value: number;
+  min?: number;
+  max?: number;
+  onCommit: (value: number) => void;
+}
+
+export default function MinutesInput({ value, min = 1, max = 180, onCommit, ...rest }: MinutesInputProps) {
   const [draft, setDraft] = useState(String(value));
 
   useEffect(() => { setDraft(String(value)); }, [value]);

@@ -3,18 +3,24 @@ import {
   PHASE_LABEL, formatClock, isDue, isRunning, phaseMs, remainingMs
 } from '../lib/pomodoro.ts';
 import { saveSettings } from '../lib/db.ts';
-import MinutesInput from '../ui/MinutesInput.jsx';
+import type { Settings } from '../lib/db.ts';
+import type { PomodoroAction, PomodoroSnapshot, ResponseFor, WorkerRequest } from '../lib/messages.ts';
+import MinutesInput from '../ui/MinutesInput.tsx';
 
 /**
  * The focus timer. The service worker owns the state; this component only
  * draws it. The countdown on screen is derived from `endsAt` every second, so
  * closing and reopening the popup never makes it drift.
  */
-export default function Pomodoro({ send }) {
-  const [snap, setSnap] = useState(null);
+interface PomodoroProps {
+  send: <R extends WorkerRequest>(payload: R) => Promise<ResponseFor<R> | null>;
+}
+
+export default function Pomodoro({ send }: PomodoroProps) {
+  const [snap, setSnap] = useState<PomodoroSnapshot | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  const act = useCallback(async (action) => {
+  const act = useCallback(async (action: PomodoroAction) => {
     const res = await send({ type: 'pomodoro', action });
     if (res?.ok) setSnap(res);
   }, [send]);
@@ -33,7 +39,7 @@ export default function Pomodoro({ send }) {
 
   // Lengths and the block set choice are plain settings; the worker reads
   // them when a phase (or, for block sets, a run) begins.
-  const setSetting = useCallback(async (patch) => {
+  const setSetting = useCallback(async (patch: Partial<Settings>) => {
     await saveSettings(patch);
     act('get');
   }, [act]);
@@ -43,7 +49,7 @@ export default function Pomodoro({ send }) {
   // Default: a worker still running the previous build sends no blockSets.
   const { state, config, today, blockSets = [] } = snap;
   const picked = new Set(config.blockSetIds);
-  const togglePick = (id) => {
+  const togglePick = (id: string) => {
     const next = new Set(picked);
     if (!next.delete(id)) next.add(id);
     setSetting({ pomoBlockSetIds: blockSets.map((b) => b.id).filter((b) => next.has(b)) });

@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.ts';
+import type { ImportMode, Settings } from '../../lib/db.ts';
 import { formatDuration } from '../../lib/time.ts';
-import { useDialog } from '../../ui/Dialog.jsx';
+import { useDialog } from '../../ui/Dialog.tsx';
 
-function download(filename, text, type = 'application/json') {
+function download(filename: string, text: string, type = 'application/json') {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
@@ -14,8 +15,21 @@ function download(filename, text, type = 'application/json') {
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
-export default function DataPanel({ settings, onChange, onReload, stats }) {
-  const fileRef = useRef(null);
+export interface DbStats {
+  rowCount: number;
+  domainCount: number;
+  firstDate: string | null;
+}
+
+interface DataPanelProps {
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => Promise<void>;
+  onReload: () => void;
+  stats: DbStats;
+}
+
+export default function DataPanel({ settings, onChange, onReload, stats }: DataPanelProps) {
+  const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
   const ask = useDialog();
 
@@ -38,12 +52,12 @@ export default function DataPanel({ settings, onChange, onReload, stats }) {
     setStatus('CSV file downloaded.');
   }
 
-  async function doImport(e) {
+  async function doImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const payload = JSON.parse(await file.text());
-      const mode = await ask({
+      const payload: { rows?: unknown } | null = JSON.parse(await file.text());
+      const mode = await ask<ImportMode>({
         title: 'Import this file?',
         body: (
           <>
@@ -64,7 +78,7 @@ export default function DataPanel({ settings, onChange, onReload, stats }) {
       setStatus(`${n} rows imported (${mode === 'merge' ? 'merged' : 'replaced'}).`);
       onReload();
     } catch (err) {
-      setStatus(`Import failed: ${err.message}`);
+      setStatus(`Import failed: ${(err as Error).message}`);
     } finally {
       e.target.value = '';
     }
@@ -108,7 +122,7 @@ export default function DataPanel({ settings, onChange, onReload, stats }) {
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="primary" onClick={doExportJson}>Export JSON</button>
           <button onClick={doExportCsv}>Export CSV</button>
-          <button onClick={() => fileRef.current.click()}>Import JSON</button>
+          <button onClick={() => fileRef.current!.click()}>Import JSON</button>
           <input ref={fileRef} type="file" accept="application/json,.json"
                  onChange={doImport} style={{ display: 'none' }} />
         </div>

@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { getByDateRange, getSettings, saveSettings } from '../lib/db.ts';
+import type { DayRow, Settings } from '../lib/db.ts';
+import type { ResponseFor, WorkerMessages, WorkerRequest } from '../lib/messages.ts';
 import { dateKey, formatDuration } from '../lib/time.ts';
-import Pomodoro from './Pomodoro.jsx';
+import Pomodoro from './Pomodoro.tsx';
 
-const msg = (payload) =>
+type Current = WorkerMessages['getCurrent']['response'];
+
+const msg = <R extends WorkerRequest>(payload: R): Promise<ResponseFor<R> | null> =>
   new Promise((resolve) => {
     try {
-      chrome.runtime.sendMessage(payload, (res) => {
+      chrome.runtime.sendMessage(payload, (res: ResponseFor<R> | undefined) => {
         void chrome.runtime.lastError;
         resolve(res || null);
       });
@@ -14,12 +18,12 @@ const msg = (payload) =>
   });
 
 export default function Popup() {
-  const [current, setCurrent] = useState(null);
-  const [today, setToday] = useState([]);
-  const [settings, setSettings] = useState(null);
+  const [current, setCurrent] = useState<Current | null>(null);
+  const [today, setToday] = useState<DayRow[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [limitDraft, setLimitDraft] = useState('');
   const [showLimit, setShowLimit] = useState(false);
-  const tick = useRef(null);
+  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
     const [res, rows, cfg] = await Promise.all([
@@ -43,7 +47,7 @@ export default function Popup() {
       setCurrent((c) => (c?.tracking ? { ...c, todaySeconds: c.todaySeconds + 1 } : c));
     }, 1000);
     const slow = setInterval(refresh, 15000);
-    return () => { clearInterval(tick.current); clearInterval(slow); };
+    return () => { clearInterval(tick.current!); clearInterval(slow); };
   }, [refresh]);
 
   const domain = current?.tracking?.domain;
@@ -119,7 +123,7 @@ export default function Popup() {
         <div className="limitbox">
           <input
             type="number" min="1" max="1440" autoFocus
-            placeholder={limit || 'minutes'}
+            placeholder={String(limit || 'minutes')}
             value={limitDraft}
             onChange={(e) => setLimitDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && applyLimit()}

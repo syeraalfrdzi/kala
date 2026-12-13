@@ -16,23 +16,68 @@ import React, {
 // It is built on <dialog>.showModal(), which already traps focus, closes on
 // Escape, and makes the rest of the page inert.
 
-const DialogContext = createContext(null);
+export type DialogTone = 'primary' | 'danger' | 'plain';
 
-export function useDialog() {
+export interface DialogButton<V = unknown> {
+  label: string;
+  value: V;
+  tone?: DialogTone;
+}
+
+export interface DialogInput {
+  label: string;
+  placeholder?: string;
+  maxLength?: number;
+  initial?: string;
+}
+
+export interface DialogOptions<V = unknown> {
+  title: string;
+  body?: React.ReactNode;
+  input?: DialogInput;
+  buttons?: DialogButton<V>[];
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: DialogTone;
+}
+
+/**
+ * What `ask` resolves to depends on how it is called: the typed text with
+ * `input`, the chosen button's value with `buttons`, and `true` for a plain
+ * confirm. Always `null` when the dialog is dismissed.
+ */
+export interface AskDialog {
+  (options: DialogOptions & { input: DialogInput }): Promise<string | null>;
+  <V>(options: DialogOptions<V> & { buttons: DialogButton<V>[] }): Promise<V | null>;
+  (options: DialogOptions): Promise<true | null>;
+}
+
+interface DialogRequest {
+  options: DialogOptions;
+  resolve: (value: unknown) => void;
+}
+
+interface DialogProps extends DialogOptions {
+  onClose: (value: unknown) => void;
+}
+
+const DialogContext = createContext<AskDialog | null>(null);
+
+export function useDialog(): AskDialog {
   const ask = useContext(DialogContext);
   if (!ask) throw new Error('useDialog must be used inside <DialogProvider>');
   return ask;
 }
 
-export function DialogProvider({ children }) {
-  const [request, setRequest] = useState(null);
+export function DialogProvider({ children }: { children: React.ReactNode }) {
+  const [request, setRequest] = useState<DialogRequest | null>(null);
 
   const ask = useCallback(
-    (options) => new Promise((resolve) => setRequest({ options, resolve })),
+    (options: DialogOptions) => new Promise<unknown>((resolve) => setRequest({ options, resolve })),
     []
-  );
+  ) as AskDialog;
 
-  const finish = useCallback((value) => {
+  const finish = useCallback((value: unknown) => {
     setRequest((current) => {
       current?.resolve(value);
       return null;
@@ -50,8 +95,8 @@ export function DialogProvider({ children }) {
 function Dialog({
   title, body, input, buttons, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
   tone = 'primary', onClose
-}) {
-  const ref = useRef(null);
+}: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const bodyId = useId();
   const [text, setText] = useState(input?.initial || '');
@@ -61,8 +106,8 @@ function Dialog({
     if (el && !el.open) el.showModal();
   }, []);
 
-  const actions = buttons || [{ label: confirmLabel, value: true, tone }];
-  const valueOf = (button) => (input ? text.trim() : button.value);
+  const actions: DialogButton[] = buttons || [{ label: confirmLabel, value: true, tone }];
+  const valueOf = (button: DialogButton) => (input ? text.trim() : button.value);
   const blocked = !!input && !text.trim();
 
   return (

@@ -1,15 +1,29 @@
 import React, { useState } from 'react';
-import Tooltip from './Tooltip.jsx';
+import Tooltip from './Tooltip.tsx';
+import type { TooltipData } from './Tooltip.tsx';
 import { formatDuration } from '../../lib/time.ts';
-import useWidth from './useWidth.js';
+import useWidth from './useWidth.ts';
 
 const ROW_H = 34;
 const BAR_H = 16;
 const VALUE_W = 76;
 
+export interface TopDomainRow {
+  id?: string;
+  domain: string;
+  seconds: number;
+  sessions: number;
+  dim?: boolean;
+}
+
+interface TopDomainsProps {
+  rows: TopDomainRow[];
+  limit?: number;
+}
+
 /** Horizontal bars: magnitude compared across domains, one series. */
-export default function TopDomains({ rows, limit = 8 }) {
-  const [tip, setTip] = useState(null);
+export default function TopDomains({ rows, limit = 8 }: TopDomainsProps) {
+  const [tip, setTip] = useState<TooltipData | null>(null);
   const [wrapRef, width] = useWidth();
   const data = rows.slice(0, limit);
   const rest = rows.slice(limit);

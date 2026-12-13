@@ -1,13 +1,19 @@
 import React, { useState, useRef } from 'react';
-import Tooltip from './Tooltip.jsx';
+import Tooltip from './Tooltip.tsx';
+import type { TooltipData } from './Tooltip.tsx';
 import { formatDuration, formatDateLabel } from '../../lib/time.ts';
-import useWidth from './useWidth.js';
+import useWidth from './useWidth.ts';
+
+export interface TrendPoint {
+  date: string;
+  seconds: number;
+}
 
 /** Daily trend line with a crosshair. One series, so no legend. */
-export default function TrendChart({ series }) {
-  const [tip, setTip] = useState(null);
-  const [hover, setHover] = useState(null);
-  const svgRef = useRef(null);
+export default function TrendChart({ series }: { series: TrendPoint[] }) {
+  const [tip, setTip] = useState<TooltipData | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [wrapRef, W] = useWidth(960);
 
   // "All time" on an empty database has no days at all, and a path cannot
@@ -23,15 +29,15 @@ export default function TrendChart({ series }) {
   const step = rawMax > 7200 ? 1800 : rawMax > 1800 ? 600 : 300;
   const max = Math.ceil(rawMax / step) * step;
   const n = series.length;
-  const xOf = (i) => PAD_L + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
-  const yOf = (v) => PAD_T + plotH - (v / max) * plotH;
+  const xOf = (i: number) => PAD_L + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+  const yOf = (v: number) => PAD_T + plotH - (v / max) * plotH;
 
   const line = series.map((d, i) => `${i ? 'L' : 'M'}${xOf(i)},${yOf(d.seconds)}`).join(' ');
   const area = `${line} L${xOf(n - 1)},${PAD_T + plotH} L${xOf(0)},${PAD_T + plotH} Z`;
   const avg = series.reduce((s, d) => s + d.seconds, 0) / Math.max(1, n);
 
-  function onMove(e) {
-    const rect = svgRef.current.getBoundingClientRect();
+  function onMove(e: React.MouseEvent<SVGSVGElement>) {
+    const rect = svgRef.current!.getBoundingClientRect();
     const rel = ((e.clientX - rect.left) / rect.width) * W;
     const i = Math.max(0, Math.min(n - 1, Math.round(((rel - PAD_L) / plotW) * (n - 1))));
     setHover(i);

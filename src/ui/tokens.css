@@ -121,7 +121,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 button.danger.solid { background: var(--color-error); color: #ffece7; }
 button.danger.solid:hover:not(:disabled) { background: var(--color-error); filter: brightness(1.15); }
 
-/* The app dialog (ui/Dialog.jsx). */
+/* The app dialog (ui/Dialog.tsx). */
 dialog.dialog {
   border: 0; padding: 0; background: transparent; color: inherit;
   max-width: min(440px, calc(100vw - 32px)); width: 100%;

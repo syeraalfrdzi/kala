@@ -1,27 +1,30 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import MinutesInput from '../../ui/MinutesInput.jsx';
+import MinutesInput from '../../ui/MinutesInput.tsx';
 import {
   REASON_TEXT, newBlockSet, parsePeriods, parseSites, remainingAllowance
 } from '../../lib/blocksets.ts';
+import type { BlockSet, LimitPeriod, SiteBlocks } from '../../lib/blocksets.ts';
+import type { Settings } from '../../lib/db.ts';
+import type { BlockStatus, ResponseFor, WorkerRequest } from '../../lib/messages.ts';
 import { formatDuration } from '../../lib/time.ts';
-import { useDialog } from '../../ui/Dialog.jsx';
+import { useDialog } from '../../ui/Dialog.tsx';
 
 // Monday first, mapped onto Date#getDay() numbers.
-const DAYS = [
+const DAYS: [number, string][] = [
   [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']
 ];
 
-const send = (payload) =>
+const send = <R extends WorkerRequest>(payload: R): Promise<ResponseFor<R> | null> =>
   new Promise((resolve) => {
     try {
-      chrome.runtime.sendMessage(payload, (res) => {
+      chrome.runtime.sendMessage(payload, (res: ResponseFor<R> | undefined) => {
         void chrome.runtime.lastError;
         resolve(res || null);
       });
     } catch { resolve(null); }
   });
 
-const clock = (ts) => {
+const clock = (ts: number) => {
   const d = new Date(ts);
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === new Date().toDateString()
@@ -30,24 +33,32 @@ const clock = (ts) => {
 };
 
 /** A text field that keeps a local draft and commits on blur. */
-function useDraft(value) {
+function useDraft<T>(value: T): [T, React.Dispatch<React.SetStateAction<T>>] {
   const [draft, setDraft] = useState(value);
   useEffect(() => { setDraft(value); }, [value]);
   return [draft, setDraft];
 }
 
-function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }) {
+interface BlockSetCardProps {
+  set: BlockSet;
+  status: BlockStatus | undefined;
+  onPatch: (change: Partial<BlockSet>) => void;
+  onDelete: () => void;
+  onLockdown: (minutes: number) => void;
+}
+
+function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }: BlockSetCardProps) {
   const [name, setName] = useDraft(set.name);
   const [sites, setSites] = useDraft(set.sites.join('\n'));
   const [periods, setPeriods] = useDraft(set.periods);
-  const [periodError, setPeriodError] = useState('');
+  const [periodError, setPeriodError] = useState<string | undefined>('');
   const [lockMinutes, setLockMinutes] = useState(30);
 
   const blocked = !!status?.blocked;
   // "Lock settings" is a commitment device: while the set is blocking, its
   // own rules cannot be loosened from here.
   const locked = blocked && (set.lockSettings || status.reason === 'lockdown');
-  const id = (suffix) => `${set.id}-${suffix}`;
+  const id = (suffix: string) => `${set.id}-${suffix}`;
 
   function commitPeriods() {
     const parsed = parsePeriods(periods);
@@ -63,7 +74,7 @@ function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }) {
     if (list.join('\n') !== set.sites.join('\n')) onPatch({ sites: list });
   }
 
-  function toggleDay(day) {
+  function toggleDay(day: number) {
     const days = set.days.includes(day) ? set.days.filter((d) => d !== day) : [...set.days, day];
     onPatch({ days });
   }
@@ -72,7 +83,7 @@ function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }) {
   let statusText = 'Not blocking right now.';
   if (!set.enabled && !blocked) statusText = 'Turned off.';
   else if (blocked) {
-    statusText = `Blocking now — ${REASON_TEXT[status.reason].toLowerCase()}` +
+    statusText = `Blocking now — ${REASON_TEXT[status.reason!].toLowerCase()}` +
       (status.until ? `, until ${clock(status.until)}.` : '.');
   } else if (left != null) {
     statusText = `${formatDuration(left)} of ${set.limitMinutes} min left this ${set.limitPeriod}.`;
@@ -158,7 +169,7 @@ function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }) {
                           onCommit={(n) => onPatch({ limitMinutes: n })} />
             <span className="muted tiny">minutes every</span>
             <select aria-label="Allowance window" value={set.limitPeriod}
-                    onChange={(e) => onPatch({ limitPeriod: e.target.value })}>
+                    onChange={(e) => onPatch({ limitPeriod: e.target.value as LimitPeriod })}>
               <option value="hour">hour</option>
               <option value="day">day</option>
               <option value="week">week</option>
@@ -220,10 +231,15 @@ function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }) {
   );
 }
 
-export default function BlockSetsPanel({ settings, onChange }) {
+interface BlockSetsPanelProps {
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => Promise<void>;
+}
+
+export default function BlockSetsPanel({ settings, onChange }: BlockSetsPanelProps) {
   const sets = settings.blockSets || [];
-  const [status, setStatus] = useState({});
-  const [siteBlocks, setSiteBlocks] = useState({});
+  const [status, setStatus] = useState<Record<string, BlockStatus>>({});
+  const [siteBlocks, setSiteBlocks] = useState<SiteBlocks>({});
   const ask = useDialog();
 
   const refresh = useCallback(async () => {
@@ -244,13 +260,13 @@ export default function BlockSetsPanel({ settings, onChange }) {
   const saving = useRef(0);
   if (saving.current === 0) latest.current = sets;
 
-  const save = async (next) => {
+  const save = async (next: BlockSet[]) => {
     latest.current = next;
     saving.current += 1;
     try { await onChange({ blockSets: next }); } finally { saving.current -= 1; }
     refresh();
   };
-  const patch = (id, change) =>
+  const patch = (id: string, change: Partial<BlockSet>) =>
     save(latest.current.map((s) => (s.id === id ? { ...s, ...change } : s)));
 
   return (

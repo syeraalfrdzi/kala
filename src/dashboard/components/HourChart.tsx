@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import Tooltip from './Tooltip.jsx';
+import Tooltip from './Tooltip.tsx';
+import type { TooltipData } from './Tooltip.tsx';
 import { formatDuration, formatHour } from '../../lib/time.ts';
-import useWidth from './useWidth.js';
+import useWidth from './useWidth.ts';
 
 /** The 24-hour distribution: when the time actually goes. */
-export default function HourChart({ byHour }) {
-  const [tip, setTip] = useState(null);
+export default function HourChart({ byHour }: { byHour: number[] }) {
+  const [tip, setTip] = useState<TooltipData | null>(null);
   const [wrapRef, W] = useWidth();
   const max = Math.max(1, ...byHour);
   const H = 190, PAD_B = 26, PAD_T = 22;
