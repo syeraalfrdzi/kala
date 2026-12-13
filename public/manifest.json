@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kala",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "An accurate per-domain time tracker: counts video you are actually watching, records how many times you visit, and keeps every byte on your device.",
   "minimum_chrome_version": "110",
   "permissions": [

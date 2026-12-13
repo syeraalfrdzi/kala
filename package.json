@@ -1,6 +1,6 @@
 {
   "name": "kala",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Per-domain screen time tracker for Chromium browsers. Accurate, local, no account.",
   "license": "MIT",
