@@ -2,13 +2,15 @@
 // against a fake chrome API (alarm -> phase rollover -> notification -> log).
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
+import type { PomodoroAction, ResponseFor } from '../src/lib/messages.ts';
+import type { PhaseOrIdle } from '../src/lib/pomodoro.ts';
 
 const MIN = 60 * 1000;
 
 let pass = 0;
-const t = async (name, fn) => {
+const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
   try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', e.message); process.exitCode = 1; }
+  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
 
 /* -------------------------------------------------------- state machine */
@@ -39,7 +41,7 @@ await t('pause freezes the remaining time and resume restores it', async () => {
 
 await t('the fourth completed focus session earns the long break', async () => {
   let s = pomo.start(pomo.reset(), cfg, 0);
-  const breaks = [];
+  const breaks: PhaseOrIdle[] = [];
   for (let i = 0; i < 4; i++) {
     s = pomo.advance(s, cfg, 0).state;      // focus -> break
     breaks.push(s.phase);
@@ -75,25 +77,33 @@ await t('the clock rounds up and pads', async () => {
 
 /* ------------------------------------------------------------ fake chrome */
 
-const L = {};
-const on = (name) => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
-const fire = async (name, ...args) => { for (const fn of L[name] || []) await fn(...args); };
+type Listener = (...args: unknown[]) => unknown;
+/** A fake chrome event: just enough for `addListener`. */
+interface FakeEvent { addListener: (fn: Listener) => void }
+/** The slice of a notification these tests read. */
+interface FakeNotification { title: string; message: string }
+/** What the worker passes to chrome.alarms.create (a one-shot or a repeating alarm). */
+interface FakeAlarmInfo { when?: number; periodInMinutes?: number }
 
-let now = new Date(); now.setHours(10, 0, 0, 0); now = now.getTime();
+const L: Record<string, Listener[]> = {};
+const on = (name: string): FakeEvent => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
+const fire = async (name: string, ...args: unknown[]): Promise<void> => { for (const fn of L[name] || []) await fn(...args); };
+
+let now = new Date().setHours(10, 0, 0, 0);   // today at 10:00, as a timestamp
 const realNow = Date.now;
 Date.now = () => now;
 
-const sessionStore = {};
-const notifications = [];
-const alarms = {};
+const sessionStore: Record<string, unknown> = {};
+const notifications: FakeNotification[] = [];
+const alarms: Record<string, FakeAlarmInfo> = {};
 
-global.chrome = {
+const fakeChrome = {
   storage: {
     session: {
-      get: async (keys) => Object.fromEntries(
+      get: async (keys: string[]) => Object.fromEntries(
         keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
       ),
-      set: async (obj) => { Object.assign(sessionStore, structuredClone(obj)); }
+      set: async (obj: Record<string, unknown>) => { Object.assign(sessionStore, structuredClone(obj)); }
     }
   },
   tabs: {
@@ -110,29 +120,33 @@ global.chrome = {
   },
   idle: { setDetectionInterval: () => {}, onStateChanged: on('idle.onStateChanged') },
   alarms: {
-    create: async (name, info) => { alarms[name] = info; },
-    clear: async (name) => { delete alarms[name]; },
-    get: async (name) => alarms[name],
+    create: async (name: string, info: FakeAlarmInfo) => { alarms[name] = info; },
+    clear: async (name: string) => { delete alarms[name]; },
+    get: async (name: string) => alarms[name],
     onAlarm: on('alarms.onAlarm')
   },
   action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
-  notifications: { create: (o) => notifications.push(o) },
+  notifications: { create: (o: FakeNotification) => notifications.push(o) },
   runtime: {
-    getURL: (p) => `chrome-extension://fake/${p}`,
+    getURL: (p: string) => `chrome-extension://fake/${p}`,
     onInstalled: on('runtime.onInstalled'),
     onStartup: on('runtime.onStartup'),
     onMessage: on('runtime.onMessage')
   }
 };
+// The fake is deliberately partial, so it is only trusted as `typeof chrome` here.
+globalThis.chrome = fakeChrome as unknown as typeof chrome;
 
-const send = (action) =>
-  new Promise((res) => fire('runtime.onMessage', { type: 'pomodoro', action }, {}, res));
+const send = (action: PomodoroAction) =>
+  new Promise<ResponseFor<{ type: 'pomodoro'; action: PomodoroAction }>>(
+    (res) => fire('runtime.onMessage', { type: 'pomodoro', action }, {}, res)
+  );
 
 /** Jump to the pomodoro alarm's due time and fire it, as Chrome would. */
 async function ringAlarm() {
   const alarm = alarms['dst-pomodoro'];
   assert.ok(alarm, 'a pomodoro alarm is scheduled');
-  now = alarm.when;
+  now = alarm.when!;
   await fire('alarms.onAlarm', { name: 'dst-pomodoro' });
 }
 
@@ -156,7 +170,8 @@ await t('pausing cancels the alarm; resuming reschedules it', async () => {
   now += 30 * MIN;                                  // a long pause
   const res = await send('start');
   assert.equal(res.state.endsAt, now + 20 * MIN);
-  assert.equal(alarms['dst-pomodoro'].when, now + 20 * MIN);
+  // The assert above narrowed this to undefined; resuming has scheduled it again.
+  assert.equal((alarms['dst-pomodoro'] as FakeAlarmInfo).when, now + 20 * MIN);
 });
 
 await t('the alarm rolls focus into a break, notifies, and logs the session', async () => {
@@ -165,7 +180,7 @@ await t('the alarm rolls focus into a break, notifies, and logs the session', as
   assert.equal(res.state.phase, 'short');
   assert.equal(res.today.count, 1);
   assert.equal(res.today.minutes, 25);
-  assert.equal(notifications.at(-1).title, 'Focus session done');
+  assert.equal(notifications.at(-1)!.title, 'Focus session done');
   assert.equal(alarms['dst-pomodoro'].when, now + 5 * MIN, 'the break is already running');
 });
 
@@ -174,7 +189,7 @@ await t('a missed alarm is caught by the per-minute flush', async () => {
   await fire('alarms.onAlarm', { name: 'dst-flush' });
   const res = await send('get');
   assert.equal(res.state.phase, 'focus');
-  assert.equal(notifications.at(-1).title, 'Break is over');
+  assert.equal(notifications.at(-1)!.title, 'Break is over');
 });
 
 await t('skipping a focus session does not log it', async () => {
@@ -206,7 +221,7 @@ await t('a phase end seen by several callers at once is closed once', async () =
   await send('start');
   const before = (await send('get')).today.count;
   const notesBefore = notifications.length;
-  now = alarms['dst-pomodoro'].when;
+  now = alarms['dst-pomodoro'].when!;
   await Promise.all([
     fire('alarms.onAlarm', { name: 'dst-pomodoro' }),
     fire('alarms.onAlarm', { name: 'dst-flush' }),

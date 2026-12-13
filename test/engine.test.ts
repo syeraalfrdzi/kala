@@ -1,15 +1,16 @@
 // Core logic tests without a browser: fake-indexeddb stands in for the real one.
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
+import type { DayRow } from '../src/lib/db.ts';
 
 const { parseUrl, isExcluded, toDomain } = await import('../src/lib/url.ts');
 const { dateKey, lastNDates, formatDuration } = await import('../src/lib/time.ts');
 const db = await import('../src/lib/db.ts');
 
 let pass = 0;
-const t = async (name, fn) => {
+const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
   try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', e.message); process.exitCode = 1; }
+  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
 
 console.log('url.js');
@@ -18,10 +19,10 @@ await t('strips www and keeps a one-level path', () => {
     { domain: 'youtube.com', path: '/watch' });
 });
 await t('pathDepth 2 keeps two segments', () => {
-  assert.equal(parseUrl('https://github.com/user/repo/issues/9', 2).path, '/user/repo');
+  assert.equal(parseUrl('https://github.com/user/repo/issues/9', 2)!.path, '/user/repo');
 });
 await t('query strings are never stored', () => {
-  assert.equal(parseUrl('https://x.com/home?token=rahasia&id=7', 1).path, '/home');
+  assert.equal(parseUrl('https://x.com/home?token=rahasia&id=7', 1)!.path, '/home');
 });
 await t('browser-internal pages are skipped', () => {
   assert.equal(parseUrl('chrome://extensions'), null);
@@ -61,7 +62,7 @@ await t('back-to-back slices stay one session', async () => {
   await db.addTime({ domain: 'youtube.com', path: '/watch', seconds: 60, startedAt: T, endedAt: T + 60000, sessionGapSeconds: 30 });
   await db.addTime({ domain: 'youtube.com', path: '/watch', seconds: 60, startedAt: T + 60000, endedAt: T + 120000, sessionGapSeconds: 30 });
   const rows = await db.getByDateRange(today, today);
-  const dom = rows.find((r) => r.level === 'domain' && r.domain === 'youtube.com');
+  const dom = rows.find((r) => r.level === 'domain' && r.domain === 'youtube.com')!;
   assert.equal(dom.seconds, 120, 'seconds add up');
   assert.equal(dom.sessions, 1, 'no gap means still one session');
 });
@@ -70,7 +71,7 @@ await t('a long gap starts a new session', async () => {
   const later = T + 10 * 60 * 1000;
   await db.addTime({ domain: 'youtube.com', path: '/watch', seconds: 30, startedAt: later, endedAt: later + 30000, sessionGapSeconds: 30 });
   const rows = await db.getByDateRange(today, today);
-  const dom = rows.find((r) => r.level === 'domain' && r.domain === 'youtube.com');
+  const dom = rows.find((r) => r.level === 'domain' && r.domain === 'youtube.com')!;
   assert.equal(dom.sessions, 2, 'an 8-minute gap means a second session');
   assert.equal(dom.seconds, 150);
 });
@@ -80,13 +81,13 @@ await t('domain rows and path rows are stored separately', async () => {
   const rows = await db.getByDateRange(today, today);
   const paths = rows.filter((r) => r.level === 'path' && r.domain === 'youtube.com');
   assert.deepEqual(paths.map((p) => p.path).sort(), ['/shorts', '/watch']);
-  const dom = rows.find((r) => r.level === 'domain');
+  const dom = rows.find((r) => r.level === 'domain')!;
   assert.equal(dom.seconds, 195, 'the domain total equals the sum of its paths');
 });
 
 await t('the hourly distribution lands in the right slot', async () => {
   const rows = await db.getByDateRange(today, today);
-  const dom = rows.find((r) => r.level === 'domain');
+  const dom = rows.find((r) => r.level === 'domain')!;
   assert.equal(dom.byHour[10], 195, 'all of it recorded in hour 10');
   assert.equal(dom.byHour.reduce((a, b) => a + b, 0), dom.seconds);
 });
@@ -114,8 +115,8 @@ await t('a foreign file is rejected', async () => {
   await assert.rejects(() => db.importAll({ foo: 1 }), /Unrecognised/);
 });
 
-const exportFile = (rows) => ({ format: 'domain-screen-time/v1', rows });
-const importRow = (domain, firstAt) => ({
+const exportFile = (rows: unknown[]) => ({ format: 'domain-screen-time/v1', rows });
+const importRow = (domain: string, firstAt: number): DayRow => ({
   id: `2020-01-01|${domain}`, date: '2020-01-01', level: 'domain', domain, path: '',
   seconds: 10, sessions: 1, byHour: new Array(24).fill(0), firstAt, lastEndAt: 0
 });
@@ -124,9 +125,9 @@ await t('merge keeps the earliest firstAt, and 0 when neither side has one', asy
   await db.importAll(exportFile([importRow('a.test', 0), importRow('b.test', 500)]), 'merge');
   await db.importAll(exportFile([importRow('a.test', 0), importRow('b.test', 0)]), 'merge');
   const rows = await db.getByDateRange('2020-01-01', '2020-01-01');
-  assert.equal(rows.find((r) => r.domain === 'a.test').firstAt, 0, 'not Infinity');
-  assert.equal(rows.find((r) => r.domain === 'b.test').firstAt, 500);
-  assert.equal(rows.find((r) => r.domain === 'b.test').seconds, 20, 'still merged');
+  assert.equal(rows.find((r) => r.domain === 'a.test')!.firstAt, 0, 'not Infinity');
+  assert.equal(rows.find((r) => r.domain === 'b.test')!.firstAt, 500);
+  assert.equal(rows.find((r) => r.domain === 'b.test')!.seconds, 20, 'still merged');
 });
 
 await t('imported rows without a date or domain are skipped', async () => {

@@ -2,38 +2,47 @@
 // warning notification -> block -> snooze -> re-block after snooze expires.
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
+import type { ResponseFor, WorkerRequest } from '../src/lib/messages.ts';
 
 /* ------------------------------------------------------------ fake chrome */
 
-const L = {};                       // registered listeners
-const on = (name) => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
-const fire = async (name, ...args) => { for (const fn of L[name] || []) await fn(...args); };
+type Listener = (...args: unknown[]) => unknown;
+/** A fake chrome event: just enough for `addListener`. */
+interface FakeEvent { addListener: (fn: Listener) => void }
+/** The slice of chrome.tabs.Tab these tests read. */
+interface FakeTab { id: number; url: string; active: boolean; audible: boolean }
+/** The slice of a notification these tests read. */
+interface FakeNotification { title: string; message: string }
 
-let now = new Date(); now.setHours(10, 0, 0, 0); now = now.getTime();
+const L: Record<string, Listener[]> = {};                       // registered listeners
+const on = (name: string): FakeEvent => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
+const fire = async (name: string, ...args: unknown[]): Promise<void> => { for (const fn of L[name] || []) await fn(...args); };
+
+let now = new Date().setHours(10, 0, 0, 0);   // today at 10:00, as a timestamp
 const realNow = Date.now;
 Date.now = () => now;
-const advance = (ms) => { now += ms; };
+const advance = (ms: number): void => { now += ms; };
 
-let sessionStore = {};
-const notifications = [];
-const tabUpdates = [];
-let activeTab = { id: 1, url: 'https://www.youtube.com/watch?v=x', active: true, audible: false };
+let sessionStore: Record<string, unknown> = {};
+const notifications: FakeNotification[] = [];
+const tabUpdates: { id: number; url: string }[] = [];
+let activeTab: FakeTab = { id: 1, url: 'https://www.youtube.com/watch?v=x', active: true, audible: false };
 
-global.chrome = {
+const fakeChrome = {
   storage: {
     session: {
-      get: async (keys) => {
+      get: async (keys: string | string[]) => {
         const k = Array.isArray(keys) ? keys : [keys];
         return Object.fromEntries(k.filter((x) => x in sessionStore).map((x) => [x, sessionStore[x]]));
       },
-      set: async (obj) => { Object.assign(sessionStore, obj); }
+      set: async (obj: Record<string, unknown>) => { Object.assign(sessionStore, obj); }
     }
   },
   tabs: {
-    query: async (q) => (q.url ? allTabs.filter((t) => matches(t, q.url)) : [activeTab]),
+    query: async (q: { url?: string[] }) => (q.url ? allTabs.filter((t) => matches(t, q.url!)) : [activeTab]),
     // Real Chrome fires tabs.onUpdated when a tab is navigated, so the fake
     // must too - otherwise the block path is never exercised properly.
-    update: async (id, props) => {
+    update: async (id: number, props: { url: string }) => {
       tabUpdates.push({ id, url: props.url });
       const tab = allTabs.find((t) => t.id === id);
       if (tab) tab.url = props.url;
@@ -59,25 +68,27 @@ global.chrome = {
     onAlarm: on('alarms.onAlarm')
   },
   action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
-  notifications: { create: (o) => notifications.push(o) },
+  notifications: { create: (o: FakeNotification) => notifications.push(o) },
   runtime: {
-    getURL: (p) => `chrome-extension://fake/${p}`,
+    getURL: (p: string) => `chrome-extension://fake/${p}`,
     onInstalled: on('runtime.onInstalled'),
     onStartup: on('runtime.onStartup'),
     onMessage: on('runtime.onMessage')
   }
 };
+// The fake is deliberately partial, so it is only trusted as `typeof chrome` here.
+globalThis.chrome = fakeChrome as unknown as typeof chrome;
 
-let allTabs = [activeTab];
-const matches = (tab, patterns) =>
+let allTabs: FakeTab[] = [activeTab];
+const matches = (tab: { url: string }, patterns: string[]): boolean =>
   patterns.some((p) => {
     const host = p.replace('*://', '').replace('/*', '');
     const h = new URL(tab.url).hostname;
     return host.startsWith('*.') ? h.endsWith(host.slice(1)) : h === host;
   });
 
-const sendMessage = (msg, sender = {}) =>
-  new Promise((res) => fire('runtime.onMessage', msg, sender, res));
+const sendMessage = <R extends WorkerRequest>(msg: R, sender: chrome.runtime.MessageSender = {}) =>
+  new Promise<ResponseFor<R>>((res) => fire('runtime.onMessage', msg, sender, res));
 
 /* --------------------------------------------------------------- the test */
 
@@ -87,13 +98,13 @@ await import('../src/background/index.ts');
 await fire('runtime.onInstalled');
 
 let pass = 0;
-const t = async (name, fn) => {
+const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
   try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', e.message); process.exitCode = 1; }
+  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
 
 /** Simulate n minutes of browsing: the alarm fires once per minute. */
-async function browse(minutes) {
+async function browse(minutes: number): Promise<void> {
   for (let i = 0; i < minutes; i++) {
     advance(60 * 1000);
     await fire('alarms.onAlarm', { name: 'dst-flush' });

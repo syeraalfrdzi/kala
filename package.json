@@ -10,7 +10,7 @@
     "dev": "bun --bun vite build --watch",
     "icons": "bun scripts/build-icons.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
-    "test": "bun test/engine.test.mjs && bun test/limits.test.mjs && bun test/pomodoro.test.mjs && bun test/blocksets.test.mjs && bun test/categories.test.mjs"
+    "test": "bun test/engine.test.ts && bun test/limits.test.ts && bun test/pomodoro.test.ts && bun test/blocksets.test.ts && bun test/categories.test.ts"
   },
   "packageManager": "bun@1.4.5",
   "dependencies": {

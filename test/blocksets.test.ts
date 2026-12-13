@@ -2,20 +2,22 @@
 // against a fake chrome API (schedule, allowance, exception, lockdown, focus).
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
+import type { BlockSet } from '../src/lib/blocksets.ts';
+import type { ResponseFor, WorkerRequest } from '../src/lib/messages.ts';
 
 const MIN = 60 * 1000;
 
 let pass = 0;
-const t = async (name, fn) => {
+const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
   try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', e.message); process.exitCode = 1; }
+  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
 
 /* ------------------------------------------------------------- pure rules */
 
 const bs = await import('../src/lib/blocksets.ts');
-const at = (h, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
-const base = (over = {}) => ({ ...bs.newBlockSet('Test'), sites: ['youtube.com'], ...over });
+const at = (h: number, m = 0): number => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
+const base = (over: Partial<BlockSet> = {}): BlockSet => ({ ...bs.newBlockSet('Test'), sites: ['youtube.com'], ...over });
 
 await t('site lists are cleaned up from free-form text', async () => {
   assert.deepEqual(
@@ -40,7 +42,7 @@ await t('periods parse, normalise, and reject nonsense', async () => {
   assert.equal(bs.parsePeriods('').ok, true);
   assert.equal(bs.parsePeriods('0900').ok, false);
   assert.equal(bs.parsePeriods('0960-1000').ok, false);
-  assert.match(bs.parsePeriods('2200-0600').error, /overnight/);
+  assert.match(bs.parsePeriods('2200-0600').error!, /overnight/);
 });
 
 await t('a time period blocks inside it and only on active days', async () => {
@@ -92,36 +94,46 @@ await t('the week window starts on Monday', async () => {
 
 /* ------------------------------------------------------------ fake chrome */
 
-const L = {};
-const on = (name) => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
-const fire = async (name, ...args) => { for (const fn of L[name] || []) await fn(...args); };
+type Listener = (...args: unknown[]) => unknown;
+/** A fake chrome event: just enough for `addListener`. */
+interface FakeEvent { addListener: (fn: Listener) => void }
+/** The slice of chrome.tabs.Tab these tests read. */
+interface FakeTab { id: number; url: string; active: boolean; audible: boolean }
+/** The slice of a notification these tests read. */
+interface FakeNotification { title: string; message: string }
+/** What the worker passes to chrome.alarms.create (a one-shot or a repeating alarm). */
+interface FakeAlarmInfo { when?: number; periodInMinutes?: number }
+
+const L: Record<string, Listener[]> = {};
+const on = (name: string): FakeEvent => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
+const fire = async (name: string, ...args: unknown[]): Promise<void> => { for (const fn of L[name] || []) await fn(...args); };
 
 let now = at(8, 0);
 const realNow = Date.now;
 Date.now = () => now;
 
-const sessionStore = {};
-const alarms = {};
-const tabUpdates = [];
-const menus = [];
-const created = [];
-const notes = [];
-let tabs = [];
-const open = (id, url) => { const tab = { id, url, active: id === 1, audible: false }; tabs.push(tab); return tab; };
+const sessionStore: Record<string, unknown> = {};
+const alarms: Record<string, FakeAlarmInfo> = {};
+const tabUpdates: { id: number; url: string }[] = [];
+const menus: chrome.contextMenus.CreateProperties[] = [];
+const created: string[] = [];
+const notes: FakeNotification[] = [];
+let tabs: FakeTab[] = [];
+const open = (id: number, url: string): FakeTab => { const tab = { id, url, active: id === 1, audible: false }; tabs.push(tab); return tab; };
 
-global.chrome = {
+const fakeChrome = {
   storage: {
     session: {
-      get: async (keys) => Object.fromEntries(
+      get: async (keys: string[]) => Object.fromEntries(
         keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
       ),
-      set: async (obj) => { Object.assign(sessionStore, structuredClone(obj)); }
+      set: async (obj: Record<string, unknown>) => { Object.assign(sessionStore, structuredClone(obj)); }
     }
   },
   tabs: {
-    query: async (q) => (q.active ? tabs.filter((x) => x.active).slice(0, 1) : [...tabs]),
-    create: async (props) => { created.push(props.url); },
-    update: async (id, props) => {
+    query: async (q: { active?: boolean }) => (q.active ? tabs.filter((x) => x.active).slice(0, 1) : [...tabs]),
+    create: async (props: { url: string }) => { created.push(props.url); },
+    update: async (id: number, props: { url: string }) => {
       tabUpdates.push({ id, url: props.url });
       const tab = tabs.find((x) => x.id === id);
       if (tab) tab.url = props.url;
@@ -138,44 +150,50 @@ global.chrome = {
   },
   idle: { setDetectionInterval: () => {}, onStateChanged: on('idle.onStateChanged') },
   alarms: {
-    create: async (name, info) => { alarms[name] = info; },
-    clear: async (name) => { delete alarms[name]; },
-    get: async (name) => alarms[name],
+    create: async (name: string, info: FakeAlarmInfo) => { alarms[name] = info; },
+    clear: async (name: string) => { delete alarms[name]; },
+    get: async (name: string) => alarms[name],
     onAlarm: on('alarms.onAlarm')
   },
   action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
-  notifications: { create: (o) => notes.push(o) },
+  notifications: { create: (o: FakeNotification) => notes.push(o) },
   contextMenus: {
-    removeAll: (cb) => { menus.length = 0; cb?.(); },
-    create: (props, cb) => { menus.push(props); cb?.(); },
+    removeAll: (cb?: () => void) => { menus.length = 0; cb?.(); },
+    create: (props: chrome.contextMenus.CreateProperties, cb?: () => void) => { menus.push(props); cb?.(); },
     onClicked: on('contextMenus.onClicked')
   },
   runtime: {
-    getURL: (p) => `chrome-extension://fake/${p}`,
+    getURL: (p: string) => `chrome-extension://fake/${p}`,
     onInstalled: on('runtime.onInstalled'),
     onStartup: on('runtime.onStartup'),
     onMessage: on('runtime.onMessage')
   }
 };
 
-const send = (msg) => new Promise((res) => fire('runtime.onMessage', msg, {}, res));
-const blockedParams = (tab) => new URL(tab.url).searchParams;
-const isBlocked = (tab) => tab.url.includes('blocked.html');
+// The fake is deliberately partial, so it is only trusted as `typeof chrome` here.
+globalThis.chrome = fakeChrome as unknown as typeof chrome;
+
+const send = <R extends WorkerRequest>(msg: R) =>
+  new Promise<ResponseFor<R>>((res) => fire('runtime.onMessage', msg, {}, res));
+const blockedParams = (tab: FakeTab): URLSearchParams => new URL(tab.url).searchParams;
+const isBlocked = (tab: FakeTab): boolean => tab.url.includes('blocked.html');
 
 /** Move the clock forward a minute at a time, firing the flush alarm. */
-async function browse(minutes) {
+async function browse(minutes: number): Promise<void> {
   for (let i = 0; i < minutes; i++) {
     now += MIN;
     await fire('alarms.onAlarm', { name: 'dst-flush' });
   }
 }
 /** Put a tab back on a real page, as if the user navigated there. */
-async function visit(tab, url) {
+async function visit(tab: FakeTab, url: string): Promise<void> {
   tab.url = url;
   await fire('tabs.onUpdated', tab.id, { url }, tab);
 }
 
 const db = await import('../src/lib/db.ts');
+/** The success branch of a lockdown answer (the other branch is a Failure without `until`). */
+type LockdownGranted = Extract<ResponseFor<{ type: 'lockdown'; setId: string; minutes: number }>, { ok: true }>;
 const work = base({ id: 'work', name: 'Work hours', sites: ['reddit.com', '+old.reddit.com'], periods: '0900-1700' });
 const video = base({ id: 'video', name: 'Video', sites: ['youtube.com'], limitMinutes: 5, limitPeriod: 'hour' });
 const focus = base({ id: 'focus', name: 'Focus', sites: ['news.example'], blockDuringFocus: true });
@@ -238,11 +256,11 @@ await t('a period that begins redirects open tabs, but not the exception', async
 });
 
 await t('lockdown blocks at once and cannot be shortened', async () => {
-  const res = await send({ type: 'lockdown', setId: 'video', minutes: 30 });
+  const res = (await send({ type: 'lockdown', setId: 'video', minutes: 30 })) as LockdownGranted;
   assert.equal(res.until, now + 30 * MIN);
   assert.ok(isBlocked(yt));
   assert.equal(blockedParams(yt).get('r'), 'lockdown');
-  const again = await send({ type: 'lockdown', setId: 'video', minutes: 5 });
+  const again = (await send({ type: 'lockdown', setId: 'video', minutes: 5 })) as LockdownGranted;
   assert.equal(again.until, res.until, 'a shorter lockdown does not replace a longer one');
   assert.equal((await send({ type: 'lockdown', setId: 'nope', minutes: 5 })).ok, false);
 });
@@ -272,15 +290,15 @@ await t('a set picked when the pomodoro starts blocks only during its focus', as
 
 /* ------------------------------------------------------ right-click menu */
 
-const click = (menuItemId, tab) => fire('contextMenus.onClicked', { menuItemId, pageUrl: tab.url }, tab);
+const click = (menuItemId: string, tab: Pick<FakeTab, 'id' | 'url'>) => fire('contextMenus.onClicked', { menuItemId, pageUrl: tab.url }, tab);
 
 await t('installing registers the block and limit menus on web pages only', async () => {
   const ids = menus.map((m) => m.id);
   for (const id of ['block', 'block:30', 'block:today', 'block:always', 'limit', 'limit:60', 'limit:custom', 'limit:none']) {
     assert.ok(ids.includes(id), id);
   }
-  assert.ok(menus.every((m) => m.documentUrlPatterns.join() === 'http://*/*,https://*/*'));
-  assert.equal(menus.find((m) => m.id === 'block:30').parentId, 'block');
+  assert.ok(menus.every((m) => m.documentUrlPatterns!.join() === 'http://*/*,https://*/*'));
+  assert.equal(menus.find((m) => m.id === 'block:30')!.parentId, 'block');
 });
 
 await t('"Block this site > 1 hour" blocks that site, subdomains included', async () => {
@@ -289,7 +307,7 @@ await t('"Block this site > 1 hour" blocks that site, subdomains included', asyn
   assert.ok(isBlocked(wiki));
   assert.equal(blockedParams(wiki).get('r'), 'site');
   assert.equal(Number(blockedParams(wiki).get('t')), now + 60 * MIN);
-  assert.match(notes.at(-1).title, /Blocked: en\.wikipedia\.org/);
+  assert.match(notes.at(-1)!.title, /Blocked: en\.wikipedia\.org/);
   const res = await send({ type: 'blockStatus' });
   assert.equal(res.siteBlocks['en.wikipedia.org'], now + 60 * MIN);
 
@@ -320,7 +338,7 @@ await t('"Set a daily limit" writes, removes, and hands "Custom…" to the dashb
   const shop = open(8, 'https://www.tokopedia.com/cart');
   await click('limit:30', shop);
   assert.equal((await db.getSettings()).limits['tokopedia.com'], 30);
-  assert.match(notes.at(-1).message, /30 min a day/);
+  assert.match(notes.at(-1)!.message, /30 min a day/);
   await click('limit:none', shop);
   assert.equal('tokopedia.com' in (await db.getSettings()).limits, false);
   await click('limit:custom', shop);
