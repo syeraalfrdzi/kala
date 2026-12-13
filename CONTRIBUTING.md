@@ -37,14 +37,14 @@ page.
 
 ### Project layout
 
-| Path | What lives there |
-|---|---|
-| `src/background/` | Service worker: all tracking, limits and blocking logic |
-| `src/content/` | Content script that reports media playback |
-| `src/lib/` | Pure logic and storage: time, URLs, IndexedDB, pomodoro, block sets, categories |
-| `src/popup/`, `src/dashboard/`, `src/ui/` | React UI |
-| `public/` | Manifest, block page and icons, copied as-is into `dist/` |
-| `test/` | Test suites |
+| Path                                      | What lives there                                                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `src/background/`                         | Service worker: all tracking, limits and blocking logic                                                        |
+| `src/content/`                            | Content script that reports media playback                                                                     |
+| `src/lib/`                                | Pure logic, storage and shared types: time, URLs, IndexedDB, pomodoro, block sets, categories, worker messages |
+| `src/popup/`, `src/dashboard/`, `src/ui/` | React UI                                                                                                       |
+| `public/`                                 | Manifest, block page and icons, copied as-is into `dist/`                                                      |
+| `test/`                                   | Test suites                                                                                                    |
 
 ## Making a change
 
@@ -58,14 +58,21 @@ page.
 
    Branch prefixes match the commit types: `feat/`, `fix/`, `docs/`, `chore/`
    and so on.
-3. Follow the style of the surrounding code: ES modules, functional React
-   components. For colors, spacing and radii, prefer the design tokens in
+
+3. Follow the style of the surrounding code: strict TypeScript, ES modules
+   and functional React components. Formatting is handled by Bun's built-in
+   formatter (`bun run format`, configured in `bunfig.toml`), so do not format
+   by hand or add another formatter. Avoid `any`, and reuse the shared types
+   in `src/lib/` (for example `Settings`, `DayRow`, `BlockSet`, and the
+   worker messages in `src/lib/messages.ts`) instead of redefining them. For colors, spacing and radii, prefer the design tokens in
    `src/ui/tokens.css` over new hard-coded values.
 4. Add or update tests for any behavior you change.
 5. Make sure everything passes:
 
    ```bash
    bun install --frozen-lockfile
+   bun run format:check
+   bun run typecheck
    bun run test
    bun run build
    ```
@@ -81,17 +88,17 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org):
 <type>(<optional scope>): <short summary in the imperative mood>
 ```
 
-| Type | Use it for |
-|---|---|
-| `feat` | A new user-facing feature |
-| `fix` | A bug fix |
-| `docs` | Documentation only |
-| `style` | CSS or formatting, with no change in behavior |
+| Type       | Use it for                                                |
+| ---------- | --------------------------------------------------------- |
+| `feat`     | A new user-facing feature                                 |
+| `fix`      | A bug fix                                                 |
+| `docs`     | Documentation only                                        |
+| `style`    | CSS or formatting, with no change in behavior             |
 | `refactor` | A code change that neither fixes a bug nor adds a feature |
-| `test` | Adding or updating tests |
-| `build` | Build tooling, dependencies, `package.json` |
-| `ci` | GitHub Actions workflows |
-| `chore` | Anything else (license, repository housekeeping) |
+| `test`     | Adding or updating tests                                  |
+| `build`    | Build tooling, dependencies, `package.json`               |
+| `ci`       | GitHub Actions workflows                                  |
+| `chore`    | Anything else (license, repository housekeeping)          |
 
 Common scopes are `background`, `content`, `lib`, `popup`, `dashboard`, `ui`,
 `block` and `icons`. Examples:
@@ -107,7 +114,7 @@ fix(background): stop the clock when the screen locks
 - Give the pull request a Conventional Commit style title, explain **what**
   changed and **why**, and list how you tested it.
 - Include a screenshot for UI changes.
-- CI runs install, tests and build on every pull request. It must be green
+- CI runs install, format check, type check, tests and build on every pull request. It must be green
   before the pull request is merged.
 - If you change the dependencies, commit the updated `bun.lock`.
 

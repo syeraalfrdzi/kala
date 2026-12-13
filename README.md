@@ -123,12 +123,12 @@ path, so loading it from another folder starts with empty data.
 The four complaints that come up most often in reviews of popular trackers,
 and what this one does about them:
 
-| Complaint about other trackers | Here |
-|---|---|
-| Video watching time is recorded far lower than reality | Playing media counts as active, even while you sit still |
-| The domain list turns into clutter and can't be cleaned | Delete history per domain, or ignore a domain entirely |
-| Data is lost when you move or reinstall the browser | Full JSON export/import, plus CSV export |
-| History beyond three days is behind a paywall | No paid tier, no account, no server |
+| Complaint about other trackers                          | Here                                                     |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| Video watching time is recorded far lower than reality  | Playing media counts as active, even while you sit still |
+| The domain list turns into clutter and can't be cleaned | Delete history per domain, or ignore a domain entirely   |
+| Data is lost when you move or reinstall the browser     | Full JSON export/import, plus CSV export                 |
+| History beyond three days is behind a paywall           | No paid tier, no account, no server                      |
 
 Plus one number that is rarely there: **how many times** a day you open a site,
 not just the total. Opening Instagram 40 times for 25 minutes is a different
@@ -218,15 +218,16 @@ of the accuracy fix.
 
 ```
 src/
-  background/index.js   service worker: all tracking logic
-  content/heartbeat.js  one job: report media that is playing
-  lib/db.js             IndexedDB, daily aggregates, export/import
-  lib/url.js            URL -> domain + path, ignore list
-  lib/time.js           local dates & duration formatting
-  lib/pomodoro.js       pomodoro state machine (pure functions)
-  lib/blocksets.js      block set rules: sites, periods, allowances
-  lib/categories.js     site categories and the Sites-tab search
-  ui/Dialog.jsx         the app's own confirm / prompt dialog
+  background/index.ts   service worker: all tracking logic
+  content/heartbeat.ts  one job: report media that is playing
+  lib/db.ts             IndexedDB, daily aggregates, export/import
+  lib/url.ts            URL -> domain + path, ignore list
+  lib/time.ts           local dates & duration formatting
+  lib/pomodoro.ts       pomodoro state machine (pure functions)
+  lib/blocksets.ts      block set rules: sites, periods, allowances
+  lib/categories.ts     site categories and the Sites-tab search
+  lib/messages.ts       the worker's messages and their replies, typed
+  ui/Dialog.tsx         the app's own confirm / prompt dialog
   popup/                live timer + pomodoro + top five sites
   dashboard/            stats, table, settings, data controls
 public/
@@ -258,15 +259,15 @@ export from the **Data** tab is your only backup.
 
 Permissions requested, and why:
 
-| Permission | Used for |
-|---|---|
-| `tabs` | reading the URL of the active tab, redirecting blocked tabs |
-| `storage` | transient state + settings |
-| `idle` | noticing when you are away from the computer |
-| `alarms` | waking the service worker every minute, and at the end of a pomodoro phase |
-| `notifications` | daily limit warnings, pomodoro phase changes, right-click confirmations |
-| `contextMenus` | the "Block this site" and "Set a daily limit" right-click menu |
-| `<all_urls>` | the content script that reports media playback state |
+| Permission      | Used for                                                                   |
+| --------------- | -------------------------------------------------------------------------- |
+| `tabs`          | reading the URL of the active tab, redirecting blocked tabs                |
+| `storage`       | transient state + settings                                                 |
+| `idle`          | noticing when you are away from the computer                               |
+| `alarms`        | waking the service worker every minute, and at the end of a pomodoro phase |
+| `notifications` | daily limit warnings, pomodoro phase changes, right-click confirmations    |
+| `contextMenus`  | the "Block this site" and "Set a daily limit" right-click menu             |
+| `<all_urls>`    | the content script that reports media playback state                       |
 
 ## Tests
 
@@ -277,22 +278,29 @@ bun run test
 Use `bun run test`, not `bun test`: the suites are plain scripts, each with its
 own fake Chrome API, and Bun's built-in test runner cannot run them.
 
+The code is strict TypeScript. Vite only strips the types, so check them
+separately:
+
+```bash
+bun run typecheck
+```
+
 Five suites, 76 checks, no browser required:
 
-- `engine.test.mjs` — URL parsing, time formatting, second accumulation,
+- `engine.test.ts` — URL parsing, time formatting, second accumulation,
   session counting, hourly distribution, export/import (`fake-indexeddb`).
-- `limits.test.mjs` — the daily-limit path end to end against a fake Chrome
+- `limits.test.ts` — the daily-limit path end to end against a fake Chrome
   API: the 80% warning, the redirect to the block page, the clock stopping on
   that page, snooze, re-blocking once snooze lapses, and blocking on navigation
   rather than a minute later.
-- `pomodoro.test.mjs` — the pomodoro state machine, then the worker path
+- `pomodoro.test.ts` — the pomodoro state machine, then the worker path
   against a fake Chrome API: alarm scheduling, pause/resume, the rollover into
   a break, a missed alarm, skip, auto-start off, and reset.
-- `blocksets.test.mjs` — block set rules (site matching, periods,
+- `blocksets.test.ts` — block set rules (site matching, periods,
   allowances), then the worker path: an allowance running out and coming
   back, a period starting, an exception, lockdown, pomodoro focus, and the
   right-click menu.
-- `categories.test.mjs` — built-in and user categories, subdomain
+- `categories.test.ts` — built-in and user categories, subdomain
   inheritance, and search matching.
 
 ## Contributing

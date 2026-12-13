@@ -43,15 +43,19 @@ if (params.get('kind') === 'set') {
 } else {
   const used = Number(params.get('u') || 0);
   const limit = Number(params.get('l') || 0);
-  const fmt = (m) => m >= 60
-    ? (m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${Math.floor(m / 60)} hr`)
-    : `${m} min`;
+  const fmt = (m) =>
+    m >= 60
+      ? m % 60
+        ? `${Math.floor(m / 60)} hr ${m % 60} min`
+        : `${Math.floor(m / 60)} hr`
+      : `${m} min`;
   if (limit) {
     $('meta').textContent = `${fmt(Math.round(used))} used of a ${fmt(limit)} limit.`;
   }
   $('snooze').addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'snooze', domain, minutes: 5 }, () => {
-      if (back) location.replace(back); else history.back();
+      if (back) location.replace(back);
+      else history.back();
     });
   });
 }

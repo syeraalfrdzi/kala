@@ -1,0 +1,7 @@
+[fmt]
+printWidth = 100
+singleQuote = true
+trailingComma = "none"
+# Reordering imports can change module evaluation order (and CSS order), so leave it to the author.
+sortImports = false
+ignorePatterns = ["bun.lock"]
