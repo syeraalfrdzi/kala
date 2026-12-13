@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "bun --bun vite build && bun --bun vite build -c vite.config.sw.js && bun --bun vite build -c vite.config.content.js",
+    "build": "bun --bun vite build && bun --bun vite build -c vite.config.sw.ts && bun --bun vite build -c vite.config.content.ts",
     "dev": "bun --bun vite build --watch",
     "icons": "bun scripts/build-icons.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",

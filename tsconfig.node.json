@@ -2,7 +2,7 @@
   // Tooling that runs in Bun: tests, scripts and Vite configs.
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["bun", "chrome"]
+    "types": ["bun", "chrome", "vite/client"]
   },
   "include": ["src", "test", "scripts", "vite.config*.ts"]
 }
