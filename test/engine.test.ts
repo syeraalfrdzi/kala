@@ -9,14 +9,22 @@ const db = await import('../src/lib/db.ts');
 
 let pass = 0;
 const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
-  try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
+  try {
+    await fn();
+    pass++;
+    console.log('  ok  ', name);
+  } catch (e) {
+    console.error('  FAIL', name, '\n       ', (e as Error).message);
+    process.exitCode = 1;
+  }
 };
 
 console.log('url.js');
 await t('strips www and keeps a one-level path', () => {
-  assert.deepEqual(parseUrl('https://www.youtube.com/watch?v=abc', 1),
-    { domain: 'youtube.com', path: '/watch' });
+  assert.deepEqual(parseUrl('https://www.youtube.com/watch?v=abc', 1), {
+    domain: 'youtube.com',
+    path: '/watch'
+  });
 });
 await t('pathDepth 2 keeps two segments', () => {
   assert.equal(parseUrl('https://github.com/user/repo/issues/9', 2)!.path, '/user/repo');
@@ -55,12 +63,27 @@ await t('lastNDates returns n consecutive dates', () => {
 
 console.log('db.js — accumulation & sessions');
 const today = dateKey();
-const base = new Date(); base.setHours(10, 0, 0, 0);
+const base = new Date();
+base.setHours(10, 0, 0, 0);
 const T = base.getTime();
 
 await t('back-to-back slices stay one session', async () => {
-  await db.addTime({ domain: 'youtube.com', path: '/watch', seconds: 60, startedAt: T, endedAt: T + 60000, sessionGapSeconds: 30 });
-  await db.addTime({ domain: 'youtube.com', path: '/watch', seconds: 60, startedAt: T + 60000, endedAt: T + 120000, sessionGapSeconds: 30 });
+  await db.addTime({
+    domain: 'youtube.com',
+    path: '/watch',
+    seconds: 60,
+    startedAt: T,
+    endedAt: T + 60000,
+    sessionGapSeconds: 30
+  });
+  await db.addTime({
+    domain: 'youtube.com',
+    path: '/watch',
+    seconds: 60,
+    startedAt: T + 60000,
+    endedAt: T + 120000,
+    sessionGapSeconds: 30
+  });
   const rows = await db.getByDateRange(today, today);
   const dom = rows.find((r) => r.level === 'domain' && r.domain === 'youtube.com')!;
   assert.equal(dom.seconds, 120, 'seconds add up');
@@ -69,7 +92,14 @@ await t('back-to-back slices stay one session', async () => {
 
 await t('a long gap starts a new session', async () => {
   const later = T + 10 * 60 * 1000;
-  await db.addTime({ domain: 'youtube.com', path: '/watch', seconds: 30, startedAt: later, endedAt: later + 30000, sessionGapSeconds: 30 });
+  await db.addTime({
+    domain: 'youtube.com',
+    path: '/watch',
+    seconds: 30,
+    startedAt: later,
+    endedAt: later + 30000,
+    sessionGapSeconds: 30
+  });
   const rows = await db.getByDateRange(today, today);
   const dom = rows.find((r) => r.level === 'domain' && r.domain === 'youtube.com')!;
   assert.equal(dom.sessions, 2, 'an 8-minute gap means a second session');
@@ -77,7 +107,13 @@ await t('a long gap starts a new session', async () => {
 });
 
 await t('domain rows and path rows are stored separately', async () => {
-  await db.addTime({ domain: 'youtube.com', path: '/shorts', seconds: 45, startedAt: T + 20 * 60000, endedAt: T + 20 * 60000 + 45000 });
+  await db.addTime({
+    domain: 'youtube.com',
+    path: '/shorts',
+    seconds: 45,
+    startedAt: T + 20 * 60000,
+    endedAt: T + 20 * 60000 + 45000
+  });
   const rows = await db.getByDateRange(today, today);
   const paths = rows.filter((r) => r.level === 'path' && r.domain === 'youtube.com');
   assert.deepEqual(paths.map((p) => p.path).sort(), ['/shorts', '/watch']);
@@ -89,7 +125,10 @@ await t('the hourly distribution lands in the right slot', async () => {
   const rows = await db.getByDateRange(today, today);
   const dom = rows.find((r) => r.level === 'domain')!;
   assert.equal(dom.byHour[10], 195, 'all of it recorded in hour 10');
-  assert.equal(dom.byHour.reduce((a, b) => a + b, 0), dom.seconds);
+  assert.equal(
+    dom.byHour.reduce((a, b) => a + b, 0),
+    dom.seconds
+  );
 });
 
 await t('getTodaySeconds backs the limit check', async () => {
@@ -117,8 +156,16 @@ await t('a foreign file is rejected', async () => {
 
 const exportFile = (rows: unknown[]) => ({ format: 'domain-screen-time/v1', rows });
 const importRow = (domain: string, firstAt: number): DayRow => ({
-  id: `2020-01-01|${domain}`, date: '2020-01-01', level: 'domain', domain, path: '',
-  seconds: 10, sessions: 1, byHour: new Array(24).fill(0), firstAt, lastEndAt: 0
+  id: `2020-01-01|${domain}`,
+  date: '2020-01-01',
+  level: 'domain',
+  domain,
+  path: '',
+  seconds: 10,
+  sessions: 1,
+  byHour: new Array(24).fill(0),
+  firstAt,
+  lastEndAt: 0
 });
 
 await t('merge keeps the earliest firstAt, and 0 when neither side has one', async () => {
@@ -131,7 +178,10 @@ await t('merge keeps the earliest firstAt, and 0 when neither side has one', asy
 });
 
 await t('imported rows without a date or domain are skipped', async () => {
-  const n = await db.importAll(exportFile([{ id: 'junk' }, { id: 'x|y', date: 5, domain: 'y' }]), 'merge');
+  const n = await db.importAll(
+    exportFile([{ id: 'junk' }, { id: 'x|y', date: 5, domain: 'y' }]),
+    'merge'
+  );
   assert.equal(n, 0);
   const rows = await db.getAllRows();
   assert.ok(!rows.some((r) => r.id === 'junk' || r.id === 'x|y'));
@@ -139,9 +189,15 @@ await t('imported rows without a date or domain are skipped', async () => {
 
 await t('concurrent block-state updates keep both changes', async () => {
   await Promise.all([
-    db.updateBlockState((s) => { s.lockdown.work = 111; }),
-    db.updateBlockState((s) => { s.siteBlocks['x.com'] = 222; }),
-    db.updateBlockState((s) => { s.usage.video = { start: 0, seconds: 60 }; })
+    db.updateBlockState((s) => {
+      s.lockdown.work = 111;
+    }),
+    db.updateBlockState((s) => {
+      s.siteBlocks['x.com'] = 222;
+    }),
+    db.updateBlockState((s) => {
+      s.usage.video = { start: 0, seconds: 60 };
+    })
   ]);
   const s = await db.getBlockState();
   assert.equal(s.lockdown.work, 111);
@@ -150,13 +206,28 @@ await t('concurrent block-state updates keep both changes', async () => {
 });
 
 await t('deleting a domain clears its domain and path rows', async () => {
-  await db.addTime({ domain: 'reddit.com', path: '/r', seconds: 10, startedAt: T, endedAt: T + 10000 });
-  await db.addTime({ domain: 'wikipedia.org', path: '/wiki', seconds: 10, startedAt: T, endedAt: T + 10000 });
+  await db.addTime({
+    domain: 'reddit.com',
+    path: '/r',
+    seconds: 10,
+    startedAt: T,
+    endedAt: T + 10000
+  });
+  await db.addTime({
+    domain: 'wikipedia.org',
+    path: '/wiki',
+    seconds: 10,
+    startedAt: T,
+    endedAt: T + 10000
+  });
   const removed = await db.deleteDomain('reddit.com');
   assert.equal(removed, 2, 'domain row + path row');
   const rows = await db.getAllRows();
   assert.ok(!rows.some((r) => r.domain === 'reddit.com'));
-  assert.ok(rows.some((r) => r.domain === 'wikipedia.org'), 'other domains are untouched');
+  assert.ok(
+    rows.some((r) => r.domain === 'wikipedia.org'),
+    'other domains are untouched'
+  );
 });
 
 await t('settings have defaults and can be patched', async () => {

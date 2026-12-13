@@ -12,8 +12,16 @@
 //   4. Implausibly long slices (a sleeping laptop) are clamped, not trusted.
 
 import {
-  getSettings, addTime, getTodaySeconds, pruneOlderThan, DEFAULT_SETTINGS,
-  addPomodoroSession, getPomodoroDay, getBlockState, updateBlockState, saveSettings
+  getSettings,
+  addTime,
+  getTodaySeconds,
+  pruneOlderThan,
+  DEFAULT_SETTINGS,
+  addPomodoroSession,
+  getPomodoroDay,
+  getBlockState,
+  updateBlockState,
+  saveSettings
 } from '../lib/db.ts';
 import type { BlockState, Settings } from '../lib/db.ts';
 import * as bsets from '../lib/blocksets.ts';
@@ -23,7 +31,11 @@ import type { PomodoroState } from '../lib/pomodoro.ts';
 import { parseUrl, isExcluded, toDomain } from '../lib/url.ts';
 import { dateKey, formatDuration } from '../lib/time.ts';
 import type {
-  BlockStatus, PomodoroAction, PomodoroSnapshot, Tracking, WorkerRequest
+  BlockStatus,
+  PomodoroAction,
+  PomodoroSnapshot,
+  Tracking,
+  WorkerRequest
 } from '../lib/messages.ts';
 
 const ALARM_FLUSH = 'dst-flush';
@@ -206,12 +218,18 @@ async function updateBadge(seconds: number): Promise<void> {
   try {
     await chrome.action.setBadgeText({ text });
     await chrome.action.setBadgeBackgroundColor({ color: '#225bff' });
-  } catch { /* the action may not be ready yet */ }
+  } catch {
+    /* the action may not be ready yet */
+  }
 }
 
 /* ------------------------------------------------------ limits & blocking */
 
-async function enforceLimit(domain: string, secondsToday: number, settings: Settings): Promise<void> {
+async function enforceLimit(
+  domain: string,
+  secondsToday: number,
+  settings: Settings
+): Promise<void> {
   const limitMinutes = settings.limits?.[domain];
   if (!limitMinutes) return;
 
@@ -245,11 +263,17 @@ async function enforceLimit(domain: string, secondsToday: number, settings: Sett
   }
 }
 
-async function blockTabsFor(domain: string, usedMinutes: number, limitMinutes: number): Promise<void> {
+async function blockTabsFor(
+  domain: string,
+  usedMinutes: number,
+  limitMinutes: number
+): Promise<void> {
   let tabs: chrome.tabs.Tab[] = [];
   try {
     tabs = await chrome.tabs.query({ url: [`*://${domain}/*`, `*://*.${domain}/*`] });
-  } catch { return; }
+  } catch {
+    return;
+  }
 
   for (const tab of tabs) {
     // A limit covers exactly the domain it was set on (www. aside): other
@@ -257,12 +281,14 @@ async function blockTabsFor(domain: string, usedMinutes: number, limitMinutes: n
     if (parseUrl(tab.url, 0)?.domain !== domain) continue;
     const target = chrome.runtime.getURL(
       `blocked.html?d=${encodeURIComponent(domain)}` +
-      `&u=${Math.round(usedMinutes)}&l=${limitMinutes}` +
-      `&from=${encodeURIComponent(tab.url || '')}`
+        `&u=${Math.round(usedMinutes)}&l=${limitMinutes}` +
+        `&from=${encodeURIComponent(tab.url || '')}`
     );
     try {
       await chrome.tabs.update(tab.id, { url: target });
-    } catch { /* tab already closed */ }
+    } catch {
+      /* tab already closed */
+    }
   }
 }
 
@@ -275,7 +301,9 @@ function notify(title: string, message: string): void {
       message,
       priority: 1
     });
-  } catch { /* notification permission revoked */ }
+  } catch {
+    /* notification permission revoked */
+  }
 }
 
 /* ------------------------------------------------------------- block sets */
@@ -303,13 +331,21 @@ function blockStatus(set: BlockSet, ctx: BlockContext, now: number): BlockStatus
   // A set picked when the pomodoro started blocks during focus like an opted-in one.
   const picked = ctx.focusSetIds.includes(set.id);
   const status = bsets.evaluate(picked ? { ...set, blockDuringFocus: true } : set, {
-    now, used, focusUntil: ctx.focusUntil, lockdownUntil: ctx.state.lockdown[set.id] || 0
+    now,
+    used,
+    focusUntil: ctx.focusUntil,
+    lockdownUntil: ctx.state.lockdown[set.id] || 0
   });
   return { ...status, used };
 }
 
 /** Charge browsing time to every set whose allowance covers this domain. */
-async function recordBlockUsage(domain: string, seconds: number, at: number, settings: Settings): Promise<void> {
+async function recordBlockUsage(
+  domain: string,
+  seconds: number,
+  at: number,
+  settings: Settings
+): Promise<void> {
   const sets = (settings.blockSets || []).filter(
     (set) => bsets.matchSite(domain, set.sites) && bsets.countsTowardLimit(set, at)
   );
@@ -327,11 +363,16 @@ interface BlockHit {
   status: Evaluation;
 }
 
-function blockPageUrl(domain: string, set: BlockHit['set'], status: Evaluation, from: string | undefined): string {
+function blockPageUrl(
+  domain: string,
+  set: BlockHit['set'],
+  status: Evaluation,
+  from: string | undefined
+): string {
   return chrome.runtime.getURL(
     `blocked.html?kind=set&d=${encodeURIComponent(domain)}` +
-    `&n=${encodeURIComponent(set.name)}&r=${status.reason}&t=${status.until}` +
-    `&from=${encodeURIComponent(from || '')}`
+      `&n=${encodeURIComponent(set.name)}&r=${status.reason}&t=${status.until}` +
+      `&from=${encodeURIComponent(from || '')}`
   );
 }
 
@@ -343,7 +384,11 @@ function quickBlockFor(domain: string, ctx: BlockContext, now: number): BlockHit
 }
 
 /** Whatever is currently blocking this domain, with its status. */
-async function blockingSetFor(domain: string, settings: Settings, now: number): Promise<BlockHit | null> {
+async function blockingSetFor(
+  domain: string,
+  settings: Settings,
+  now: number
+): Promise<BlockHit | null> {
   const ctx = await blockContext();
   const quick = quickBlockFor(domain, ctx, now);
   if (quick) return quick;
@@ -369,17 +414,26 @@ async function enforceBlockSets(now: number = Date.now()): Promise<void> {
   if (!blocking.length && !hasQuick) return;
 
   let tabs: chrome.tabs.Tab[] = [];
-  try { tabs = await chrome.tabs.query({}); } catch { return; }
+  try {
+    tabs = await chrome.tabs.query({});
+  } catch {
+    return;
+  }
 
   for (const tab of tabs) {
     const parsed = parseUrl(tab.url, 0);
     if (!parsed) continue;
-    const hit: BlockHit | undefined = quickBlockFor(parsed.domain, ctx, now) ||
+    const hit: BlockHit | undefined =
+      quickBlockFor(parsed.domain, ctx, now) ||
       blocking.find((b) => bsets.matchSite(parsed.domain, b.set.sites));
     if (!hit) continue;
     try {
-      await chrome.tabs.update(tab.id, { url: blockPageUrl(parsed.domain, hit.set, hit.status, tab.url) });
-    } catch { /* tab already closed */ }
+      await chrome.tabs.update(tab.id, {
+        url: blockPageUrl(parsed.domain, hit.set, hit.status, tab.url)
+      });
+    } catch {
+      /* tab already closed */
+    }
   }
 }
 
@@ -406,16 +460,26 @@ const MENU_LIMIT: [string, string][] = [
   ['limit:custom', 'Custom…'],
   ['limit:none', 'Remove the limit']
 ];
-const MENU_CONTEXTS: [MenuContext, ...MenuContext[]] = ['page', 'frame', 'selection', 'link', 'image', 'video', 'audio', 'editable'];
+const MENU_CONTEXTS: [MenuContext, ...MenuContext[]] = [
+  'page',
+  'frame',
+  'selection',
+  'link',
+  'image',
+  'video',
+  'audio',
+  'editable'
+];
 const MENU_URLS = ['http://*/*', 'https://*/*'];
 
 function setupContextMenus() {
   if (!chrome.contextMenus) return;
   chrome.contextMenus.removeAll(() => {
-    const add = (props: chrome.contextMenus.CreateProperties) => chrome.contextMenus.create(
-      { contexts: MENU_CONTEXTS, documentUrlPatterns: MENU_URLS, ...props },
-      () => void chrome.runtime.lastError
-    );
+    const add = (props: chrome.contextMenus.CreateProperties) =>
+      chrome.contextMenus.create(
+        { contexts: MENU_CONTEXTS, documentUrlPatterns: MENU_URLS, ...props },
+        () => void chrome.runtime.lastError
+      );
     add({ id: 'block', title: 'Block this site' });
     for (const [id, title] of MENU_BLOCK) add({ id, parentId: 'block', title });
     add({ id: 'limit', title: 'Set a daily limit for this site' });
@@ -426,7 +490,10 @@ function setupContextMenus() {
 const clockTime = (ts: number) =>
   new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-async function handleMenuClick(info: chrome.contextMenus.OnClickData, tab: chrome.tabs.Tab | undefined): Promise<void> {
+async function handleMenuClick(
+  info: chrome.contextMenus.OnClickData,
+  tab: chrome.tabs.Tab | undefined
+): Promise<void> {
   const [kind, arg] = String(info.menuItemId).split(':');
   const parsed = parseUrl(info.pageUrl || tab?.url, 0);
   if (!parsed || !arg) return;
@@ -437,14 +504,15 @@ async function handleMenuClick(info: chrome.contextMenus.OnClickData, tab: chrom
     const settings = await getSettings();
     await saveSettings({ blockSets: bsets.addToQuickSet(settings.blockSets, domain) });
     await enforceBlockSets(now);
-    notify(`Blocked: ${domain}`, 'Added to the "Blocked sites" block set. Edit it on the Blocking tab.');
+    notify(
+      `Blocked: ${domain}`,
+      'Added to the "Blocked sites" block set. Edit it on the Blocking tab.'
+    );
     return;
   }
 
   if (kind === 'block') {
-    const until = arg === 'today'
-      ? bsets.limitWindowEnd(now, 'day')
-      : now + Number(arg) * 60000;
+    const until = arg === 'today' ? bsets.limitWindowEnd(now, 'day') : now + Number(arg) * 60000;
     const state = await updateBlockState((st) => {
       st.siteBlocks = bsets.activeSiteBlocks(st.siteBlocks, now);
       // Like a lockdown: a block can be extended, never shortened.
@@ -457,8 +525,12 @@ async function handleMenuClick(info: chrome.contextMenus.OnClickData, tab: chrom
 
   if (kind === 'limit' && arg === 'custom') {
     try {
-      await chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html#sites/${encodeURIComponent(domain)}`) });
-    } catch { /* no window to open it in */ }
+      await chrome.tabs.create({
+        url: chrome.runtime.getURL(`dashboard.html#sites/${encodeURIComponent(domain)}`)
+      });
+    } catch {
+      /* no window to open it in */
+    }
     return;
   }
 
@@ -471,7 +543,10 @@ async function handleMenuClick(info: chrome.contextMenus.OnClickData, tab: chrom
     if (arg === 'none') {
       notify(`Limit removed: ${domain}`, 'This site no longer has a daily limit.');
     } else {
-      notify(`Daily limit set: ${domain}`, `${formatDuration(Number(arg) * 60, { long: true })} a day.`);
+      notify(
+        `Daily limit set: ${domain}`,
+        `${formatDuration(Number(arg) * 60, { long: true })} a day.`
+      );
       if (tab) await guardNavigation(tab); // already over it? block right away
     }
   }
@@ -500,7 +575,9 @@ async function setPomodoro(state: PomodoroState): Promise<PomodoroState> {
     } else {
       await chrome.alarms.clear(ALARM_POMODORO);
     }
-  } catch { /* alarms unavailable */ }
+  } catch {
+    /* alarms unavailable */
+  }
   return state;
 }
 
@@ -509,7 +586,9 @@ async function pomodoroSnapshot(state: PomodoroState): Promise<PomodoroSnapshot>
   return {
     state,
     config: pomo.pomodoroConfig(settings),
-    blockSets: (settings.blockSets || []).filter((set) => set.enabled).map(({ id, name }) => ({ id, name })),
+    blockSets: (settings.blockSets || [])
+      .filter((set) => set.enabled)
+      .map(({ id, name }) => ({ id, name })),
     today: await getPomodoroDay(),
     now: Date.now()
   };
@@ -536,7 +615,10 @@ async function pomodoroTickLocked(now: number): Promise<PomodoroState> {
   const result = pomo.advance(state, cfg, now, { completed: true, running: cfg.autoStart });
   if (result.counted) {
     // Credit the session to the day it started in, not the day it ended in.
-    await addPomodoroSession(Math.round(state.totalMs / 60000), dateKey(state.endsAt - state.totalMs));
+    await addPomodoroSession(
+      Math.round(state.totalMs / 60000),
+      dateKey(state.endsAt - state.totalMs)
+    );
   }
   await setPomodoro(result.state);
   await enforceBlockSets(now);
@@ -545,7 +627,10 @@ async function pomodoroTickLocked(now: number): Promise<PomodoroState> {
   const minutes = Math.round(next.totalMs / 60000);
   const verb = cfg.autoStart ? 'has started' : 'is ready when you are';
   if (result.finished === 'focus') {
-    notify('Focus session done', `A ${minutes} min ${next.phase === 'long' ? 'long ' : ''}break ${verb}.`);
+    notify(
+      'Focus session done',
+      `A ${minutes} min ${next.phase === 'long' ? 'long ' : ''}break ${verb}.`
+    );
   } else {
     notify('Break is over', `A ${minutes} min focus session ${verb}.`);
   }
@@ -612,7 +697,9 @@ async function bootstrap(): Promise<void> {
   try {
     const win = await chrome.windows.getLastFocused();
     await S.set({ windowFocused: !!win?.focused });
-  } catch { /* no window yet */ }
+  } catch {
+    /* no window yet */
+  }
   await sync();
 }
 
@@ -673,8 +760,12 @@ async function guardNavigation(tab: chrome.tabs.Tab | undefined): Promise<void> 
   const hit = await blockingSetFor(parsed.domain, settings, Date.now());
   if (hit) {
     try {
-      await chrome.tabs.update(tab.id, { url: blockPageUrl(parsed.domain, hit.set, hit.status, tab.url) });
-    } catch { /* tab already closed */ }
+      await chrome.tabs.update(tab.id, {
+        url: blockPageUrl(parsed.domain, hit.set, hit.status, tab.url)
+      });
+    } catch {
+      /* tab already closed */
+    }
     return;
   }
 
@@ -752,7 +843,10 @@ chrome.runtime.onMessage.addListener((msg: WorkerRequest, sender, sendResponse) 
         }
         const state = await updateBlockState((st) => {
           // A lockdown can be extended but never shortened.
-          st.lockdown[msg.setId] = Math.max(st.lockdown[msg.setId] || 0, Date.now() + minutes * 60000);
+          st.lockdown[msg.setId] = Math.max(
+            st.lockdown[msg.setId] || 0,
+            Date.now() + minutes * 60000
+          );
         });
         await enforceBlockSets();
         return sendResponse({ ok: true, until: state.lockdown[msg.setId] });

@@ -5,4 +5,8 @@ import './dashboard.css';
 import App from './App.tsx';
 import { DialogProvider } from '../ui/Dialog.tsx';
 
-createRoot(document.getElementById('root')!).render(<DialogProvider><App /></DialogProvider>);
+createRoot(document.getElementById('root')!).render(
+  <DialogProvider>
+    <App />
+  </DialogProvider>
+);

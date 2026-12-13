@@ -214,7 +214,10 @@ export async function getPomodoroDay(date: string = dateKey()): Promise<Pomodoro
 }
 
 /** Record one completed focus session. Returns that day's new totals. */
-export async function addPomodoroSession(minutes: number, date: string = dateKey()): Promise<PomodoroDay> {
+export async function addPomodoroSession(
+  minutes: number,
+  date: string = dateKey()
+): Promise<PomodoroDay> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_META], 'readwrite');
   const store = t.objectStore(STORE_META);
@@ -265,9 +268,18 @@ export async function saveBlockState(state: BlockState): Promise<BlockState> {
 
 /* ---------------------------------------------------------------- writing */
 
-function emptyRow(id: string, date: string, level: Level, domain: string, path: string | undefined): DayRow {
+function emptyRow(
+  id: string,
+  date: string,
+  level: Level,
+  domain: string,
+  path: string | undefined
+): DayRow {
   return {
-    id, date, level, domain,
+    id,
+    date,
+    level,
+    domain,
     path: level === 'path' ? (path as string) : '',
     seconds: 0,
     sessions: 0,
@@ -281,9 +293,14 @@ function emptyRow(id: string, date: string, level: Level, domain: string, path: 
  * Add one slice of time. Called often by the service worker, so everything
  * happens inside a single transaction.
  */
-export async function addTime(
-  { domain, path, seconds, startedAt, endedAt, sessionGapSeconds = 30 }: TimeSlice
-): Promise<{ domainSeconds: number; domainSessions: number }> {
+export async function addTime({
+  domain,
+  path,
+  seconds,
+  startedAt,
+  endedAt,
+  sessionGapSeconds = 30
+}: TimeSlice): Promise<{ domainSeconds: number; domainSessions: number }> {
   if (!domain || !(seconds > 0)) return { domainSeconds: 0, domainSessions: 0 };
 
   const date = dateKey(startedAt);
@@ -346,7 +363,9 @@ export async function getAllRows(): Promise<DayRow[]> {
 export async function getTodaySeconds(domain: string, date: string = dateKey()): Promise<number> {
   const db = await openDb();
   const { t } = tx(db, [STORE_DAYS], 'readonly');
-  const row = await asPromise(t.objectStore(STORE_DAYS).get(`${date}|${domain}`) as IDBRequest<DayRow | undefined>);
+  const row = await asPromise(
+    t.objectStore(STORE_DAYS).get(`${date}|${domain}`) as IDBRequest<DayRow | undefined>
+  );
   return row ? row.seconds : 0;
 }
 
@@ -357,7 +376,9 @@ export async function deleteDomain(domain: string): Promise<number> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_DAYS], 'readwrite');
   const store = t.objectStore(STORE_DAYS);
-  const rows = await asPromise(store.index('domain').getAll(IDBKeyRange.only(domain)) as IDBRequest<DayRow[]>);
+  const rows = await asPromise(
+    store.index('domain').getAll(IDBKeyRange.only(domain)) as IDBRequest<DayRow[]>
+  );
   rows.forEach((r) => store.delete(r.id));
   await done;
   return rows.length;
@@ -418,11 +439,13 @@ export async function importAll(payload: unknown, mode: ImportMode = 'merge'): P
 
   for (const incoming of file.rows as Partial<DayRow>[]) {
     // A row without its date and domain would be stored as garbage.
-    if (!incoming?.id || typeof incoming.date !== 'string' || typeof incoming.domain !== 'string') continue;
+    if (!incoming?.id || typeof incoming.date !== 'string' || typeof incoming.domain !== 'string')
+      continue;
     imported += 1;
-    const existing = mode === 'merge'
-      ? await asPromise(store.get(incoming.id) as IDBRequest<DayRow | undefined>)
-      : null;
+    const existing =
+      mode === 'merge'
+        ? await asPromise(store.get(incoming.id) as IDBRequest<DayRow | undefined>)
+        : null;
     if (!existing) {
       store.put(incoming);
       continue;

@@ -103,7 +103,10 @@ const hostMatches = (domain: string, entry: string): boolean =>
   entry === '*' || domain === entry || domain.endsWith('.' + entry);
 
 /** Is this domain covered by the list? Exceptions ('+') always win. */
-export function matchSite(domain: string | null | undefined, sites: readonly string[] | null | undefined): boolean {
+export function matchSite(
+  domain: string | null | undefined,
+  sites: readonly string[] | null | undefined
+): boolean {
   const d = toDomain(domain);
   if (!d || !Array.isArray(sites)) return false;
   let hit = false;
@@ -125,25 +128,45 @@ const hhmm = (min: number) => `${pad(Math.floor(min / 60))}${pad(min % 60)}`;
 /** Parse "0900-1700, 19:00-21:30" into minute ranges. */
 export function parsePeriods(text: string | null | undefined): PeriodParse {
   const ranges: [number, number][] = [];
-  const parts = String(text || '').split(',').map((p) => p.trim()).filter(Boolean);
+  const parts = String(text || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
   for (const part of parts) {
     const m = /^(\d{1,2}):?(\d{2})\s*-\s*(\d{1,2}):?(\d{2})$/.exec(part);
-    if (!m) return { ok: false, ranges: [], normalized: '', error: `"${part}" is not a time range like 0900-1700.` };
+    if (!m)
+      return {
+        ok: false,
+        ranges: [],
+        normalized: '',
+        error: `"${part}" is not a time range like 0900-1700.`
+      };
     const start = Number(m[1]) * 60 + Number(m[2]);
     const end = Number(m[3]) * 60 + Number(m[4]);
     if (Number(m[2]) > 59 || Number(m[4]) > 59 || start > 1440 || end > 1440) {
-      return { ok: false, ranges: [], normalized: '', error: `"${part}" is not a valid time of day.` };
+      return {
+        ok: false,
+        ranges: [],
+        normalized: '',
+        error: `"${part}" is not a valid time of day.`
+      };
     }
     if (end <= start) {
       return {
-        ok: false, ranges: [], normalized: '',
+        ok: false,
+        ranges: [],
+        normalized: '',
         error: `"${part}" ends before it starts. Split overnight ranges: 2200-2400, 0000-0600.`
       };
     }
     ranges.push([start, end]);
   }
   ranges.sort((a, b) => a[0] - b[0]);
-  return { ok: true, ranges, normalized: ranges.map(([a, b]) => `${hhmm(a)}-${hhmm(b)}`).join(', ') };
+  return {
+    ok: true,
+    ranges,
+    normalized: ranges.map(([a, b]) => `${hhmm(a)}-${hhmm(b)}`).join(', ')
+  };
 }
 
 const minuteOfDay = (ts: number) => {
@@ -194,13 +217,22 @@ export function limitWindowEnd(now: number, limitPeriod: LimitPeriod): number {
 }
 
 /** Seconds used in the allowance window that contains `now`. */
-export function usedSeconds(entry: UsageEntry | null | undefined, set: BlockSet, now: number): number {
+export function usedSeconds(
+  entry: UsageEntry | null | undefined,
+  set: BlockSet,
+  now: number
+): number {
   if (!entry || entry.start !== limitWindowStart(now, set.limitPeriod)) return 0;
   return entry.seconds || 0;
 }
 
 /** Add browsing time to a set's usage entry, starting fresh in a new window. */
-export function addUsage(entry: UsageEntry | null | undefined, set: BlockSet, seconds: number, now: number): UsageEntry {
+export function addUsage(
+  entry: UsageEntry | null | undefined,
+  set: BlockSet,
+  seconds: number,
+  now: number
+): UsageEntry {
   const start = limitWindowStart(now, set.limitPeriod);
   return { start, seconds: usedSeconds(entry, set, now) + seconds };
 }
@@ -225,7 +257,8 @@ export function evaluate(
   // disabled or today is not one of its days.
   if (now < lockdownUntil) return { blocked: true, reason: 'lockdown', until: lockdownUntil };
   if (!set.enabled) return free;
-  if (set.blockDuringFocus && now < focusUntil) return { blocked: true, reason: 'focus', until: focusUntil };
+  if (set.blockDuringFocus && now < focusUntil)
+    return { blocked: true, reason: 'focus', until: focusUntil };
   if (!dayActive(set, now)) return free;
 
   const period = currentPeriod(set, now);
@@ -268,22 +301,34 @@ export function siteBlockFor(
   const d = toDomain(domain);
   let best: { domain: string; until: number } | null = null;
   for (const [site, until] of Object.entries(siteBlocks || {})) {
-    if (until > now && hostMatches(d, site) && (!best || until > best.until)) best = { domain: site, until };
+    if (until > now && hostMatches(d, site) && (!best || until > best.until))
+      best = { domain: site, until };
   }
   return best;
 }
 
 /** Drop the blocks that have run out. */
-export function activeSiteBlocks(siteBlocks: SiteBlocks | null | undefined, now = Date.now()): SiteBlocks {
+export function activeSiteBlocks(
+  siteBlocks: SiteBlocks | null | undefined,
+  now = Date.now()
+): SiteBlocks {
   return Object.fromEntries(Object.entries(siteBlocks || {}).filter(([, until]) => until > now));
 }
 
 /** Add a site to the always-blocked set, creating that set the first time. */
-export function addToQuickSet(blockSets: readonly BlockSet[] | null | undefined, domain: string): BlockSet[] {
+export function addToQuickSet(
+  blockSets: readonly BlockSet[] | null | undefined,
+  domain: string
+): BlockSet[] {
   const sets = [...(blockSets || [])];
   const index = sets.findIndex((set) => set.id === QUICK_SET_ID);
   if (index === -1) {
-    sets.push({ ...newBlockSet('Blocked sites'), id: QUICK_SET_ID, periods: '0000-2400', sites: [domain] });
+    sets.push({
+      ...newBlockSet('Blocked sites'),
+      id: QUICK_SET_ID,
+      periods: '0000-2400',
+      sites: [domain]
+    });
     return sets;
   }
   const set = sets[index]!;

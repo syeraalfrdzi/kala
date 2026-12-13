@@ -37,14 +37,14 @@ page.
 
 ### Project layout
 
-| Path | What lives there |
-|---|---|
-| `src/background/` | Service worker: all tracking, limits and blocking logic |
-| `src/content/` | Content script that reports media playback |
-| `src/lib/` | Pure logic, storage and shared types: time, URLs, IndexedDB, pomodoro, block sets, categories, worker messages |
-| `src/popup/`, `src/dashboard/`, `src/ui/` | React UI |
-| `public/` | Manifest, block page and icons, copied as-is into `dist/` |
-| `test/` | Test suites |
+| Path                                      | What lives there                                                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `src/background/`                         | Service worker: all tracking, limits and blocking logic                                                        |
+| `src/content/`                            | Content script that reports media playback                                                                     |
+| `src/lib/`                                | Pure logic, storage and shared types: time, URLs, IndexedDB, pomodoro, block sets, categories, worker messages |
+| `src/popup/`, `src/dashboard/`, `src/ui/` | React UI                                                                                                       |
+| `public/`                                 | Manifest, block page and icons, copied as-is into `dist/`                                                      |
+| `test/`                                   | Test suites                                                                                                    |
 
 ## Making a change
 
@@ -58,6 +58,7 @@ page.
 
    Branch prefixes match the commit types: `feat/`, `fix/`, `docs/`, `chore/`
    and so on.
+
 3. Follow the style of the surrounding code: strict TypeScript, ES modules
    and functional React components. Avoid `any`, and reuse the shared types
    in `src/lib/` (for example `Settings`, `DayRow`, `BlockSet`, and the
@@ -84,17 +85,17 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org):
 <type>(<optional scope>): <short summary in the imperative mood>
 ```
 
-| Type | Use it for |
-|---|---|
-| `feat` | A new user-facing feature |
-| `fix` | A bug fix |
-| `docs` | Documentation only |
-| `style` | CSS or formatting, with no change in behavior |
+| Type       | Use it for                                                |
+| ---------- | --------------------------------------------------------- |
+| `feat`     | A new user-facing feature                                 |
+| `fix`      | A bug fix                                                 |
+| `docs`     | Documentation only                                        |
+| `style`    | CSS or formatting, with no change in behavior             |
 | `refactor` | A code change that neither fixes a bug nor adds a feature |
-| `test` | Adding or updating tests |
-| `build` | Build tooling, dependencies, `package.json` |
-| `ci` | GitHub Actions workflows |
-| `chore` | Anything else (license, repository housekeeping) |
+| `test`     | Adding or updating tests                                  |
+| `build`    | Build tooling, dependencies, `package.json`               |
+| `ci`       | GitHub Actions workflows                                  |
+| `chore`    | Anything else (license, repository housekeeping)          |
 
 Common scopes are `background`, `content`, `lib`, `popup`, `dashboard`, `ui`,
 `block` and `icons`. Examples:

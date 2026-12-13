@@ -28,8 +28,13 @@ export interface PomodoroSnapshot {
   now: number;
 }
 
-export interface Ok { ok: true }
-export interface Failure { ok: false; error?: string }
+export interface Ok {
+  ok: true;
+}
+export interface Failure {
+  ok: false;
+  error?: string;
+}
 
 export interface WorkerMessages {
   heartbeat: { request: { type: 'heartbeat'; mediaPlaying: boolean }; response: Ok | Failure };
@@ -38,7 +43,10 @@ export interface WorkerMessages {
     response: { tracking: Tracking | null; todaySeconds: number; liveSeconds: number };
   };
   snooze: { request: { type: 'snooze'; domain: string; minutes?: number }; response: Ok };
-  pomodoro: { request: { type: 'pomodoro'; action: PomodoroAction }; response: Ok & PomodoroSnapshot };
+  pomodoro: {
+    request: { type: 'pomodoro'; action: PomodoroAction };
+    response: Ok & PomodoroSnapshot;
+  };
   blockStatus: {
     request: { type: 'blockStatus' };
     response: Ok & { now: number; sets: Record<string, BlockStatus>; siteBlocks: SiteBlocks };

@@ -14,7 +14,9 @@ const msg = <R extends WorkerRequest>(payload: R): Promise<ResponseFor<R> | null
         void chrome.runtime.lastError;
         resolve(res || null);
       });
-    } catch { resolve(null); }
+    } catch {
+      resolve(null);
+    }
   });
 
 export default function Popup() {
@@ -33,9 +35,7 @@ export default function Popup() {
     ]);
     setCurrent(res);
     setSettings(cfg);
-    setToday(
-      rows.filter((r) => r.level === 'domain').sort((a, b) => b.seconds - a.seconds)
-    );
+    setToday(rows.filter((r) => r.level === 'domain').sort((a, b) => b.seconds - a.seconds));
   }, []);
 
   useEffect(() => {
@@ -47,7 +47,10 @@ export default function Popup() {
       setCurrent((c) => (c?.tracking ? { ...c, todaySeconds: c.todaySeconds + 1 } : c));
     }, 1000);
     const slow = setInterval(refresh, 15000);
-    return () => { clearInterval(tick.current!); clearInterval(slow); };
+    return () => {
+      clearInterval(tick.current!);
+      clearInterval(slow);
+    };
   }, [refresh]);
 
   const domain = current?.tracking?.domain;
@@ -98,7 +101,9 @@ export default function Popup() {
 
       <div className="spread tiny muted" style={{ marginBottom: 10 }}>
         <span>Today</span>
-        <span className="mono">{formatDuration(totalToday)} · {today.length} sites</span>
+        <span className="mono">
+          {formatDuration(totalToday)} · {today.length} sites
+        </span>
       </div>
 
       {today.length === 0 ? (
@@ -112,7 +117,10 @@ export default function Popup() {
                 {formatDuration(r.seconds)} · {r.sessions}×
               </span>
               <span className="track">
-                <span className="fill" style={{ width: `${Math.max(2, (r.seconds / max) * 100)}%` }} />
+                <span
+                  className="fill"
+                  style={{ width: `${Math.max(2, (r.seconds / max) * 100)}%` }}
+                />
               </span>
             </div>
           ))}
@@ -122,14 +130,19 @@ export default function Popup() {
       {showLimit && domain && (
         <div className="limitbox">
           <input
-            type="number" min="1" max="1440" autoFocus
+            type="number"
+            min="1"
+            max="1440"
+            autoFocus
             placeholder={String(limit || 'minutes')}
             value={limitDraft}
             onChange={(e) => setLimitDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && applyLimit()}
           />
           <span className="tiny muted">min/day for {domain}</span>
-          <button className="primary" onClick={applyLimit}>Save</button>
+          <button className="primary" onClick={applyLimit}>
+            Save
+          </button>
         </div>
       )}
 

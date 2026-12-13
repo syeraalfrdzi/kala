@@ -9,8 +9,14 @@ const MIN = 60 * 1000;
 
 let pass = 0;
 const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
-  try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
+  try {
+    await fn();
+    pass++;
+    console.log('  ok  ', name);
+  } catch (e) {
+    console.error('  FAIL', name, '\n       ', (e as Error).message);
+    process.exitCode = 1;
+  }
 };
 
 /* -------------------------------------------------------- state machine */
@@ -19,7 +25,14 @@ const pomo = await import('../src/lib/pomodoro.ts');
 const cfg = pomo.pomodoroConfig({});
 
 await t('defaults are 25 / 5 / 15, long break every 4', async () => {
-  assert.deepEqual(cfg, { focusMin: 25, shortMin: 5, longMin: 15, longEvery: 4, autoStart: false, blockSetIds: [] });
+  assert.deepEqual(cfg, {
+    focusMin: 25,
+    shortMin: 5,
+    longMin: 15,
+    longEvery: 4,
+    autoStart: false,
+    blockSetIds: []
+  });
 });
 
 await t('nonsense settings are clamped, not trusted', async () => {
@@ -43,9 +56,9 @@ await t('the fourth completed focus session earns the long break', async () => {
   let s = pomo.start(pomo.reset(), cfg, 0);
   const breaks: PhaseOrIdle[] = [];
   for (let i = 0; i < 4; i++) {
-    s = pomo.advance(s, cfg, 0).state;      // focus -> break
+    s = pomo.advance(s, cfg, 0).state; // focus -> break
     breaks.push(s.phase);
-    s = pomo.advance(s, cfg, 0).state;      // break -> focus
+    s = pomo.advance(s, cfg, 0).state; // break -> focus
   }
   assert.deepEqual(breaks, ['short', 'short', 'short', 'long']);
 });
@@ -62,7 +75,7 @@ await t('block sets picked at start last the whole run, and reset drops them', a
   const c = pomo.pomodoroConfig({ pomoBlockSetIds: ['a'] });
   let s = pomo.start(pomo.reset(), c, 0);
   assert.deepEqual(s.blockSetIds, ['a']);
-  s = pomo.advance(s, { ...c, blockSetIds: [] }, 25 * MIN).state;   // a later settings change does not leak in
+  s = pomo.advance(s, { ...c, blockSetIds: [] }, 25 * MIN).state; // a later settings change does not leak in
   assert.deepEqual(s.blockSetIds, ['a'], 'kept through the break');
   s = pomo.advance(s, c, 30 * MIN).state;
   assert.deepEqual(s.blockSetIds, ['a'], 'kept into the next focus');
@@ -79,17 +92,31 @@ await t('the clock rounds up and pads', async () => {
 
 type Listener = (...args: unknown[]) => unknown;
 /** A fake chrome event: just enough for `addListener`. */
-interface FakeEvent { addListener: (fn: Listener) => void }
+interface FakeEvent {
+  addListener: (fn: Listener) => void;
+}
 /** The slice of a notification these tests read. */
-interface FakeNotification { title: string; message: string }
+interface FakeNotification {
+  title: string;
+  message: string;
+}
 /** What the worker passes to chrome.alarms.create (a one-shot or a repeating alarm). */
-interface FakeAlarmInfo { when?: number; periodInMinutes?: number }
+interface FakeAlarmInfo {
+  when?: number;
+  periodInMinutes?: number;
+}
 
 const L: Record<string, Listener[]> = {};
-const on = (name: string): FakeEvent => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
-const fire = async (name: string, ...args: unknown[]): Promise<void> => { for (const fn of L[name] || []) await fn(...args); };
+const on = (name: string): FakeEvent => ({
+  addListener: (fn) => {
+    (L[name] ||= []).push(fn);
+  }
+});
+const fire = async (name: string, ...args: unknown[]): Promise<void> => {
+  for (const fn of L[name] || []) await fn(...args);
+};
 
-let now = new Date().setHours(10, 0, 0, 0);   // today at 10:00, as a timestamp
+let now = new Date().setHours(10, 0, 0, 0); // today at 10:00, as a timestamp
 const realNow = Date.now;
 Date.now = () => now;
 
@@ -100,10 +127,13 @@ const alarms: Record<string, FakeAlarmInfo> = {};
 const fakeChrome = {
   storage: {
     session: {
-      get: async (keys: string[]) => Object.fromEntries(
-        keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
-      ),
-      set: async (obj: Record<string, unknown>) => { Object.assign(sessionStore, structuredClone(obj)); }
+      get: async (keys: string[]) =>
+        Object.fromEntries(
+          keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
+        ),
+      set: async (obj: Record<string, unknown>) => {
+        Object.assign(sessionStore, structuredClone(obj));
+      }
     }
   },
   tabs: {
@@ -120,8 +150,12 @@ const fakeChrome = {
   },
   idle: { setDetectionInterval: () => {}, onStateChanged: on('idle.onStateChanged') },
   alarms: {
-    create: async (name: string, info: FakeAlarmInfo) => { alarms[name] = info; },
-    clear: async (name: string) => { delete alarms[name]; },
+    create: async (name: string, info: FakeAlarmInfo) => {
+      alarms[name] = info;
+    },
+    clear: async (name: string) => {
+      delete alarms[name];
+    },
     get: async (name: string) => alarms[name],
     onAlarm: on('alarms.onAlarm')
   },
@@ -138,8 +172,8 @@ const fakeChrome = {
 globalThis.chrome = fakeChrome as unknown as typeof chrome;
 
 const send = (action: PomodoroAction) =>
-  new Promise<ResponseFor<{ type: 'pomodoro'; action: PomodoroAction }>>(
-    (res) => fire('runtime.onMessage', { type: 'pomodoro', action }, {}, res)
+  new Promise<ResponseFor<{ type: 'pomodoro'; action: PomodoroAction }>>((res) =>
+    fire('runtime.onMessage', { type: 'pomodoro', action }, {}, res)
   );
 
 /** Jump to the pomodoro alarm's due time and fire it, as Chrome would. */
@@ -167,7 +201,7 @@ await t('pausing cancels the alarm; resuming reschedules it', async () => {
   now += 5 * MIN;
   await send('pause');
   assert.equal(alarms['dst-pomodoro'], undefined);
-  now += 30 * MIN;                                  // a long pause
+  now += 30 * MIN; // a long pause
   const res = await send('start');
   assert.equal(res.state.endsAt, now + 20 * MIN);
   // The assert above narrowed this to undefined; resuming has scheduled it again.
@@ -185,7 +219,7 @@ await t('the alarm rolls focus into a break, notifies, and logs the session', as
 });
 
 await t('a missed alarm is caught by the per-minute flush', async () => {
-  now += 6 * MIN;                                   // break ended, alarm never fired
+  now += 6 * MIN; // break ended, alarm never fired
   await fire('alarms.onAlarm', { name: 'dst-flush' });
   const res = await send('get');
   assert.equal(res.state.phase, 'focus');
@@ -200,7 +234,7 @@ await t('skipping a focus session does not log it', async () => {
 
 await t('with auto-start off the next phase waits, with no alarm', async () => {
   await db.saveSettings({ pomoAutoStart: false });
-  await ringAlarm();                                // end of the short break
+  await ringAlarm(); // end of the short break
   const res = await send('get');
   assert.equal(res.state.phase, 'focus');
   assert.equal(res.state.paused, true);

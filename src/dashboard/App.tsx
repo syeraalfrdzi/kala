@@ -1,37 +1,26 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  getByDateRange,
-  getAllRows,
-  getSettings,
-  saveSettings,
-  deleteDomain,
-} from "../lib/db.ts";
-import {
-  dateKey,
-  lastNDates,
-  formatDuration,
-  formatHour,
-} from "../lib/time.ts";
-import type { DayRow, Settings } from "../lib/db.ts";
-import TopDomains from "./components/TopDomains.tsx";
-import HourChart from "./components/HourChart.tsx";
-import TrendChart from "./components/TrendChart.tsx";
-import DomainTable from "./components/DomainTable.tsx";
-import type { DomainSummary, PathSummary } from "./components/DomainTable.tsx";
-import SettingsPanel from "./components/SettingsPanel.tsx";
-import DataPanel from "./components/DataPanel.tsx";
-import BlockSetsPanel from "./components/BlockSetsPanel.tsx";
-import { UNCATEGORIZED, categoryList } from "../lib/categories.ts";
-import { useDialog } from "../ui/Dialog.tsx";
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getByDateRange, getAllRows, getSettings, saveSettings, deleteDomain } from '../lib/db.ts';
+import { dateKey, lastNDates, formatDuration, formatHour } from '../lib/time.ts';
+import type { DayRow, Settings } from '../lib/db.ts';
+import TopDomains from './components/TopDomains.tsx';
+import HourChart from './components/HourChart.tsx';
+import TrendChart from './components/TrendChart.tsx';
+import DomainTable from './components/DomainTable.tsx';
+import type { DomainSummary, PathSummary } from './components/DomainTable.tsx';
+import SettingsPanel from './components/SettingsPanel.tsx';
+import DataPanel from './components/DataPanel.tsx';
+import BlockSetsPanel from './components/BlockSetsPanel.tsx';
+import { UNCATEGORIZED, categoryList } from '../lib/categories.ts';
+import { useDialog } from '../ui/Dialog.tsx';
 
 const RANGES = [
-  { id: "today", label: "Today", days: 1 },
-  { id: "7", label: "7 days", days: 7 },
-  { id: "30", label: "30 days", days: 30 },
-  { id: "all", label: "All time", days: 0 },
+  { id: 'today', label: 'Today', days: 1 },
+  { id: '7', label: '7 days', days: 7 },
+  { id: '30', label: '30 days', days: 30 },
+  { id: 'all', label: 'All time', days: 0 }
 ];
 
-const notifyWorker = (type: "flushNow" | "settingsChanged") => {
+const notifyWorker = (type: 'flushNow' | 'settingsChanged') => {
   try {
     chrome.runtime.sendMessage({ type }, () => void chrome.runtime.lastError);
   } catch {
@@ -42,14 +31,14 @@ const notifyWorker = (type: "flushNow" | "settingsChanged") => {
 // "dashboard.html#sites/youtube.com" opens the Sites tab searching for that
 // site. The right-click menu's "Custom…" limit uses it.
 function readDeepLink() {
-  const [tab, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
-  const tabs = ["overview", "sites", "blocking", "settings", "data"];
-  return { tab: tabs.includes(tab) ? tab : "overview", query: rest.join("/") };
+  const [tab, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const tabs = ['overview', 'sites', 'blocking', 'settings', 'data'];
+  return { tab: tabs.includes(tab) ? tab : 'overview', query: rest.join('/') };
 }
 
 export default function App() {
   const [deepLink] = useState(readDeepLink);
-  const [rangeId, setRangeId] = useState(deepLink.query ? "today" : "7");
+  const [rangeId, setRangeId] = useState(deepLink.query ? 'today' : '7');
   const [tab, setTab] = useState(deepLink.tab);
   const [rows, setRows] = useState<DayRow[]>([]);
   const [todayRows, setTodayRows] = useState<DayRow[]>([]);
@@ -64,12 +53,10 @@ export default function App() {
     // The whole database is loaded too: the Data tab describes all of it,
     // whatever range is selected.
     const [data, today, cfg, all] = await Promise.all([
-      range.days
-        ? getByDateRange(lastNDates(range.days)[0], dateKey())
-        : null,
+      range.days ? getByDateRange(lastNDates(range.days)[0], dateKey()) : null,
       getByDateRange(dateKey(), dateKey()),
       getSettings(),
-      getAllRows(),
+      getAllRows()
     ]);
     setRows(data || all);
     setTodayRows(today);
@@ -85,12 +72,12 @@ export default function App() {
   // Ask the service worker to close the slice in progress, so the numbers on
   // screen are not a minute behind reality.
   useEffect(() => {
-    notifyWorker("flushNow");
+    notifyWorker('flushNow');
   }, []);
 
   const view = useMemo(() => {
-    const domainRows = rows.filter((r) => r.level === "domain");
-    const pathRows = rows.filter((r) => r.level === "path");
+    const domainRows = rows.filter((r) => r.level === 'domain');
+    const pathRows = rows.filter((r) => r.level === 'path');
 
     const byDomain = new Map<string, DomainSummary>();
     for (const r of domainRows) {
@@ -98,14 +85,14 @@ export default function App() {
         domain: r.domain,
         seconds: 0,
         sessions: 0,
-        todaySeconds: 0,
+        todaySeconds: 0
       };
       cur.seconds += r.seconds;
       cur.sessions += r.sessions;
       byDomain.set(r.domain, cur);
     }
     for (const r of todayRows) {
-      if (r.level !== "domain") continue;
+      if (r.level !== 'domain') continue;
       const cur = byDomain.get(r.domain);
       if (cur) cur.todaySeconds = r.seconds;
     }
@@ -119,7 +106,7 @@ export default function App() {
         domain: r.domain,
         path: r.path,
         seconds: 0,
-        sessions: 0,
+        sessions: 0
       };
       cur.seconds += r.seconds;
       cur.sessions += r.sessions;
@@ -128,9 +115,7 @@ export default function App() {
     for (const p of pathAgg.values()) {
       (paths[p.domain] ||= []).push(p);
     }
-    Object.values(paths).forEach((list) =>
-      list.sort((a, b) => b.seconds - a.seconds),
-    );
+    Object.values(paths).forEach((list) => list.sort((a, b) => b.seconds - a.seconds));
 
     const byHour: number[] = new Array(24).fill(0);
     for (const r of domainRows) {
@@ -142,14 +127,10 @@ export default function App() {
       perDate.set(r.date, (perDate.get(r.date) || 0) + r.seconds);
     }
     const range = RANGES.find((x) => x.id === rangeId)!;
-    const dates = range.days
-      ? lastNDates(range.days)
-      : [...perDate.keys()].sort();
+    const dates = range.days ? lastNDates(range.days) : [...perDate.keys()].sort();
     const trend = dates.map((d) => ({ date: d, seconds: perDate.get(d) || 0 }));
 
-    const domains = [...byDomain.values()].sort(
-      (a, b) => b.seconds - a.seconds,
-    );
+    const domains = [...byDomain.values()].sort((a, b) => b.seconds - a.seconds);
     const totalSeconds = domains.reduce((s, d) => s + d.seconds, 0);
     const totalSessions = domains.reduce((s, d) => s + d.sessions, 0);
     const activeDays = [...perDate.values()].filter((v) => v > 0).length;
@@ -162,34 +143,32 @@ export default function App() {
       totalSeconds,
       totalSessions,
       activeDays,
-      peakHour: byHour.indexOf(Math.max(...byHour)),
+      peakHour: byHour.indexOf(Math.max(...byHour))
     };
   }, [rows, todayRows, rangeId]);
 
   // Stats for the Data tab: always the whole database, not the range.
   const dbStats = useMemo(() => {
-    const domainRows = allRows.filter((r) => r.level === "domain");
+    const domainRows = allRows.filter((r) => r.level === 'domain');
     return {
       rowCount: allRows.length,
       domainCount: new Set(domainRows.map((r) => r.domain)).size,
-      firstDate: domainRows.length
-        ? domainRows.map((r) => r.date).sort()[0]
-        : null,
+      firstDate: domainRows.length ? domainRows.map((r) => r.date).sort()[0] : null
     };
   }, [allRows]);
 
   async function patchSettings(patch: Partial<Settings>) {
     const next = await saveSettings(patch);
     setSettings(next);
-    notifyWorker("settingsChanged");
+    notifyWorker('settingsChanged');
   }
 
   async function handleDelete(domain: string) {
     const ok = await ask({
       title: `Delete ${domain}?`,
-      body: "Its entire history is removed, page breakdown included. This cannot be undone.",
-      confirmLabel: "Delete history",
-      tone: "danger",
+      body: 'Its entire history is removed, page breakdown included. This cannot be undone.',
+      confirmLabel: 'Delete history',
+      tone: 'danger'
     });
     if (!ok) return;
     await deleteDomain(domain);
@@ -198,7 +177,7 @@ export default function App() {
 
   async function handleExclude(domain: string) {
     await patchSettings({
-      excludes: [...new Set([...settings!.excludes, domain])],
+      excludes: [...new Set([...settings!.excludes, domain])]
     });
   }
 
@@ -229,9 +208,7 @@ export default function App() {
     );
 
   const rangeLabel = RANGES.find((r) => r.id === rangeId)!.label.toLowerCase();
-  const avgSession = view.totalSessions
-    ? view.totalSeconds / view.totalSessions
-    : 0;
+  const avgSession = view.totalSessions ? view.totalSeconds / view.totalSessions : 0;
   const avgDay = view.activeDays ? view.totalSeconds / view.activeDays : 0;
   const hasData = view.totalSeconds > 0;
 
@@ -245,11 +222,7 @@ export default function App() {
         <div className="filters">
           <div className="seg" role="group" aria-label="Time range">
             {RANGES.map((r) => (
-              <button
-                key={r.id}
-                aria-pressed={rangeId === r.id}
-                onClick={() => setRangeId(r.id)}
-              >
+              <button key={r.id} aria-pressed={rangeId === r.id} onClick={() => setRangeId(r.id)}>
                 {r.label}
               </button>
             ))}
@@ -258,13 +231,8 @@ export default function App() {
       </header>
 
       <div className="tabs" role="tablist">
-        {["overview", "sites", "blocking", "settings", "data"].map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-          >
+        {['overview', 'sites', 'blocking', 'settings', 'data'].map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
         ))}
@@ -272,7 +240,7 @@ export default function App() {
 
       {loading && <p className="muted tiny">Loading…</p>}
 
-      {tab === "overview" && (
+      {tab === 'overview' && (
         <>
           <div className="kpis">
             <div className="card kpi">
@@ -288,21 +256,19 @@ export default function App() {
             <div className="card kpi">
               <div className="label">Visits</div>
               <div className="value">{view.totalSessions}</div>
-              <div className="foot">
-                {formatDuration(avgSession)} average per visit
-              </div>
+              <div className="foot">{formatDuration(avgSession)} average per visit</div>
             </div>
             <div className="card kpi">
               <div className="label">Busiest hour</div>
               <div className="value range">
                 {hasData
                   ? `${formatHour(view.peakHour)}:00–${formatHour((view.peakHour + 1) % 24)}:00`
-                  : "–"}
+                  : '–'}
               </div>
               <div className="foot">
                 {hasData
                   ? `${formatDuration(view.byHour[view.peakHour])} in this hour`
-                  : "no activity yet"}
+                  : 'no activity yet'}
               </div>
             </div>
             <div className="card kpi">
@@ -323,14 +289,12 @@ export default function App() {
 
             <section className="card">
               <h3 className="chart-title">Time by hour</h3>
-              <p className="chart-caveat">
-                Summed across every day in this range.
-              </p>
+              <p className="chart-caveat">Summed across every day in this range.</p>
               <HourChart byHour={view.byHour} />
             </section>
           </div>
 
-          {rangeId !== "today" && (
+          {rangeId !== 'today' && (
             <div style={{ marginTop: 12 }}>
               <section className="card">
                 <h3 className="chart-title">Daily total</h3>
@@ -344,8 +308,8 @@ export default function App() {
         </>
       )}
 
-      {tab === "sites" && (
-        <section className="card" style={{ padding: "18px 8px 4px" }}>
+      {tab === 'sites' && (
+        <section className="card" style={{ padding: '18px 8px 4px' }}>
           <DomainTable
             domains={view.domains}
             paths={view.paths}
@@ -360,21 +324,12 @@ export default function App() {
         </section>
       )}
 
-      {tab === "blocking" && (
-        <BlockSetsPanel settings={settings} onChange={patchSettings} />
-      )}
+      {tab === 'blocking' && <BlockSetsPanel settings={settings} onChange={patchSettings} />}
 
-      {tab === "settings" && (
-        <SettingsPanel settings={settings} onChange={patchSettings} />
-      )}
+      {tab === 'settings' && <SettingsPanel settings={settings} onChange={patchSettings} />}
 
-      {tab === "data" && (
-        <DataPanel
-          settings={settings}
-          onChange={patchSettings}
-          onReload={load}
-          stats={dbStats}
-        />
+      {tab === 'data' && (
+        <DataPanel settings={settings} onChange={patchSettings} onReload={load} stats={dbStats} />
       )}
     </div>
   );

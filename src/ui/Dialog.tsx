@@ -1,5 +1,11 @@
 import React, {
-  createContext, useCallback, useContext, useEffect, useId, useRef, useState
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState
 } from 'react';
 
 // The app's own dialog, used instead of the browser's confirm() and prompt().
@@ -93,8 +99,14 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
 }
 
 function Dialog({
-  title, body, input, buttons, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
-  tone = 'primary', onClose
+  title,
+  body,
+  input,
+  buttons,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  tone = 'primary',
+  onClose
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -116,8 +128,13 @@ function Dialog({
       className="dialog"
       aria-labelledby={titleId}
       aria-describedby={body ? bodyId : undefined}
-      onCancel={(e) => { e.preventDefault(); onClose(null); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(null); }}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose(null);
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose(null);
+      }}
     >
       <form
         className="dialog-panel"
@@ -128,15 +145,25 @@ function Dialog({
           if (!blocked) onClose(valueOf(actions[0]));
         }}
       >
-        <h2 id={titleId} className="dialog-title">{title}</h2>
-        {body && <div id={bodyId} className="dialog-body">{body}</div>}
+        <h2 id={titleId} className="dialog-title">
+          {title}
+        </h2>
+        {body && (
+          <div id={bodyId} className="dialog-body">
+            {body}
+          </div>
+        )}
 
         {input && (
           <label className="dialog-field">
             <span>{input.label}</span>
-            <input autoFocus value={text} maxLength={input.maxLength}
-                   placeholder={input.placeholder}
-                   onChange={(e) => setText(e.target.value)} />
+            <input
+              autoFocus
+              value={text}
+              maxLength={input.maxLength}
+              placeholder={input.placeholder}
+              onChange={(e) => setText(e.target.value)}
+            />
           </label>
         )}
 
@@ -148,7 +175,9 @@ function Dialog({
             <button
               key={button.label}
               type={i === 0 && input ? 'submit' : 'button'}
-              className={button.tone === 'danger' ? 'danger solid' : button.tone === 'plain' ? '' : 'primary'}
+              className={
+                button.tone === 'danger' ? 'danger solid' : button.tone === 'plain' ? '' : 'primary'
+              }
               disabled={blocked}
               onClick={i === 0 && input ? undefined : () => onClose(valueOf(button))}
             >

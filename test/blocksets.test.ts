@@ -9,15 +9,29 @@ const MIN = 60 * 1000;
 
 let pass = 0;
 const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
-  try { await fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
+  try {
+    await fn();
+    pass++;
+    console.log('  ok  ', name);
+  } catch (e) {
+    console.error('  FAIL', name, '\n       ', (e as Error).message);
+    process.exitCode = 1;
+  }
 };
 
 /* ------------------------------------------------------------- pure rules */
 
 const bs = await import('../src/lib/blocksets.ts');
-const at = (h: number, m = 0): number => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
-const base = (over: Partial<BlockSet> = {}): BlockSet => ({ ...bs.newBlockSet('Test'), sites: ['youtube.com'], ...over });
+const at = (h: number, m = 0): number => {
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d.getTime();
+};
+const base = (over: Partial<BlockSet> = {}): BlockSet => ({
+  ...bs.newBlockSet('Test'),
+  sites: ['youtube.com'],
+  ...over
+});
 
 await t('site lists are cleaned up from free-form text', async () => {
   assert.deepEqual(
@@ -82,7 +96,8 @@ await t('lockdown overrides a disabled set; focus needs the option', async () =>
   assert.equal(bs.evaluate(off, { now: at(10), lockdownUntil: at(11) }).reason, 'lockdown');
   assert.equal(bs.evaluate(base(), { now: at(10), focusUntil: at(11) }).blocked, false);
   assert.equal(
-    bs.evaluate(base({ blockDuringFocus: true }), { now: at(10), focusUntil: at(11) }).reason, 'focus'
+    bs.evaluate(base({ blockDuringFocus: true }), { now: at(10), focusUntil: at(11) }).reason,
+    'focus'
   );
 });
 
@@ -96,17 +111,36 @@ await t('the week window starts on Monday', async () => {
 
 type Listener = (...args: unknown[]) => unknown;
 /** A fake chrome event: just enough for `addListener`. */
-interface FakeEvent { addListener: (fn: Listener) => void }
+interface FakeEvent {
+  addListener: (fn: Listener) => void;
+}
 /** The slice of chrome.tabs.Tab these tests read. */
-interface FakeTab { id: number; url: string; active: boolean; audible: boolean }
+interface FakeTab {
+  id: number;
+  url: string;
+  active: boolean;
+  audible: boolean;
+}
 /** The slice of a notification these tests read. */
-interface FakeNotification { title: string; message: string }
+interface FakeNotification {
+  title: string;
+  message: string;
+}
 /** What the worker passes to chrome.alarms.create (a one-shot or a repeating alarm). */
-interface FakeAlarmInfo { when?: number; periodInMinutes?: number }
+interface FakeAlarmInfo {
+  when?: number;
+  periodInMinutes?: number;
+}
 
 const L: Record<string, Listener[]> = {};
-const on = (name: string): FakeEvent => ({ addListener: (fn) => { (L[name] ||= []).push(fn); } });
-const fire = async (name: string, ...args: unknown[]): Promise<void> => { for (const fn of L[name] || []) await fn(...args); };
+const on = (name: string): FakeEvent => ({
+  addListener: (fn) => {
+    (L[name] ||= []).push(fn);
+  }
+});
+const fire = async (name: string, ...args: unknown[]): Promise<void> => {
+  for (const fn of L[name] || []) await fn(...args);
+};
 
 let now = at(8, 0);
 const realNow = Date.now;
@@ -119,20 +153,30 @@ const menus: chrome.contextMenus.CreateProperties[] = [];
 const created: string[] = [];
 const notes: FakeNotification[] = [];
 let tabs: FakeTab[] = [];
-const open = (id: number, url: string): FakeTab => { const tab = { id, url, active: id === 1, audible: false }; tabs.push(tab); return tab; };
+const open = (id: number, url: string): FakeTab => {
+  const tab = { id, url, active: id === 1, audible: false };
+  tabs.push(tab);
+  return tab;
+};
 
 const fakeChrome = {
   storage: {
     session: {
-      get: async (keys: string[]) => Object.fromEntries(
-        keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
-      ),
-      set: async (obj: Record<string, unknown>) => { Object.assign(sessionStore, structuredClone(obj)); }
+      get: async (keys: string[]) =>
+        Object.fromEntries(
+          keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
+        ),
+      set: async (obj: Record<string, unknown>) => {
+        Object.assign(sessionStore, structuredClone(obj));
+      }
     }
   },
   tabs: {
-    query: async (q: { active?: boolean }) => (q.active ? tabs.filter((x) => x.active).slice(0, 1) : [...tabs]),
-    create: async (props: { url: string }) => { created.push(props.url); },
+    query: async (q: { active?: boolean }) =>
+      q.active ? tabs.filter((x) => x.active).slice(0, 1) : [...tabs],
+    create: async (props: { url: string }) => {
+      created.push(props.url);
+    },
     update: async (id: number, props: { url: string }) => {
       tabUpdates.push({ id, url: props.url });
       const tab = tabs.find((x) => x.id === id);
@@ -150,16 +194,26 @@ const fakeChrome = {
   },
   idle: { setDetectionInterval: () => {}, onStateChanged: on('idle.onStateChanged') },
   alarms: {
-    create: async (name: string, info: FakeAlarmInfo) => { alarms[name] = info; },
-    clear: async (name: string) => { delete alarms[name]; },
+    create: async (name: string, info: FakeAlarmInfo) => {
+      alarms[name] = info;
+    },
+    clear: async (name: string) => {
+      delete alarms[name];
+    },
     get: async (name: string) => alarms[name],
     onAlarm: on('alarms.onAlarm')
   },
   action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
   notifications: { create: (o: FakeNotification) => notes.push(o) },
   contextMenus: {
-    removeAll: (cb?: () => void) => { menus.length = 0; cb?.(); },
-    create: (props: chrome.contextMenus.CreateProperties, cb?: () => void) => { menus.push(props); cb?.(); },
+    removeAll: (cb?: () => void) => {
+      menus.length = 0;
+      cb?.();
+    },
+    create: (props: chrome.contextMenus.CreateProperties, cb?: () => void) => {
+      menus.push(props);
+      cb?.();
+    },
     onClicked: on('contextMenus.onClicked')
   },
   runtime: {
@@ -193,9 +247,23 @@ async function visit(tab: FakeTab, url: string): Promise<void> {
 
 const db = await import('../src/lib/db.ts');
 /** The success branch of a lockdown answer (the other branch is a Failure without `until`). */
-type LockdownGranted = Extract<ResponseFor<{ type: 'lockdown'; setId: string; minutes: number }>, { ok: true }>;
-const work = base({ id: 'work', name: 'Work hours', sites: ['reddit.com', '+old.reddit.com'], periods: '0900-1700' });
-const video = base({ id: 'video', name: 'Video', sites: ['youtube.com'], limitMinutes: 5, limitPeriod: 'hour' });
+type LockdownGranted = Extract<
+  ResponseFor<{ type: 'lockdown'; setId: string; minutes: number }>,
+  { ok: true }
+>;
+const work = base({
+  id: 'work',
+  name: 'Work hours',
+  sites: ['reddit.com', '+old.reddit.com'],
+  periods: '0900-1700'
+});
+const video = base({
+  id: 'video',
+  name: 'Video',
+  sites: ['youtube.com'],
+  limitMinutes: 5,
+  limitPeriod: 'hour'
+});
 const focus = base({ id: 'focus', name: 'Focus', sites: ['news.example'], blockDuringFocus: true });
 const picked = base({ id: 'picked', name: 'Picked', sites: ['picked.example'] });
 await db.saveSettings({ blockSets: [work, video, focus, picked] });
@@ -212,16 +280,16 @@ await fire('runtime.onInstalled');
 /* ---------------------------------------------------------- worker path */
 
 await t('nothing is blocked before the period starts', async () => {
-  await browse(1);                                       // 08:01
+  await browse(1); // 08:01
   assert.equal(tabUpdates.length, 0);
 });
 
 await t('the allowance is charged while browsing and blocks when spent', async () => {
-  await browse(3);                                       // 4 min used
+  await browse(3); // 4 min used
   assert.ok(!isBlocked(yt));
   let res = await send({ type: 'blockStatus' });
   assert.equal(res.sets.video.used, 240);
-  await browse(1);                                       // 5 min = the allowance
+  await browse(1); // 5 min = the allowance
   assert.ok(isBlocked(yt), 'redirected');
   const p = blockedParams(yt);
   assert.equal(p.get('kind'), 'set');
@@ -247,8 +315,9 @@ await t('the allowance comes back in the next hour', async () => {
 });
 
 await t('a period that begins redirects open tabs, but not the exception', async () => {
-  yt.active = false; reddit.active = false;             // stop charging the allowance
-  await browse(1);                                       // 09:01, inside 0900-1700
+  yt.active = false;
+  reddit.active = false; // stop charging the allowance
+  await browse(1); // 09:01, inside 0900-1700
   assert.ok(isBlocked(reddit));
   assert.equal(blockedParams(reddit).get('r'), 'period');
   assert.equal(Number(blockedParams(reddit).get('t')), at(17));
@@ -270,7 +339,7 @@ await t('starting a pomodoro focus session blocks the focus set; a break frees i
   await send({ type: 'pomodoro', action: 'start' });
   assert.ok(isBlocked(news));
   assert.equal(blockedParams(news).get('r'), 'focus');
-  await send({ type: 'pomodoro', action: 'skip' });      // now on a break
+  await send({ type: 'pomodoro', action: 'skip' }); // now on a break
   await visit(news, 'https://news.example/today');
   assert.ok(!isBlocked(news));
 });
@@ -282,7 +351,7 @@ await t('a set picked when the pomodoro starts blocks only during its focus', as
   await send({ type: 'pomodoro', action: 'start' });
   assert.ok(isBlocked(pickedTab));
   assert.equal(blockedParams(pickedTab).get('r'), 'focus');
-  await send({ type: 'pomodoro', action: 'skip' });      // break
+  await send({ type: 'pomodoro', action: 'skip' }); // break
   await visit(pickedTab, 'https://picked.example/');
   assert.ok(!isBlocked(pickedTab));
   await send({ type: 'pomodoro', action: 'reset' });
@@ -290,11 +359,21 @@ await t('a set picked when the pomodoro starts blocks only during its focus', as
 
 /* ------------------------------------------------------ right-click menu */
 
-const click = (menuItemId: string, tab: Pick<FakeTab, 'id' | 'url'>) => fire('contextMenus.onClicked', { menuItemId, pageUrl: tab.url }, tab);
+const click = (menuItemId: string, tab: Pick<FakeTab, 'id' | 'url'>) =>
+  fire('contextMenus.onClicked', { menuItemId, pageUrl: tab.url }, tab);
 
 await t('installing registers the block and limit menus on web pages only', async () => {
   const ids = menus.map((m) => m.id);
-  for (const id of ['block', 'block:30', 'block:today', 'block:always', 'limit', 'limit:60', 'limit:custom', 'limit:none']) {
+  for (const id of [
+    'block',
+    'block:30',
+    'block:today',
+    'block:always',
+    'limit',
+    'limit:60',
+    'limit:custom',
+    'limit:none'
+  ]) {
     assert.ok(ids.includes(id), id);
   }
   assert.ok(menus.every((m) => m.documentUrlPatterns!.join() === 'http://*/*,https://*/*'));
@@ -314,7 +393,10 @@ await t('"Block this site > 1 hour" blocks that site, subdomains included', asyn
   // A shorter block afterwards does not shorten it, and it lapses on time.
   await visit(wiki, 'https://en.wikipedia.org/wiki/Butter');
   await click('block:30', wiki);
-  assert.equal((await send({ type: 'blockStatus' })).siteBlocks['en.wikipedia.org'], now + 60 * MIN);
+  assert.equal(
+    (await send({ type: 'blockStatus' })).siteBlocks['en.wikipedia.org'],
+    now + 60 * MIN
+  );
   now += 61 * MIN;
   await visit(wiki, 'https://en.wikipedia.org/wiki/Butter');
   assert.ok(!isBlocked(wiki), 'free again after the hour');
@@ -356,7 +438,7 @@ await t('a lockdown and a site block made at the same moment both stick', async 
   await Promise.all([
     send({ type: 'lockdown', setId: 'focus', minutes: 20 }),
     click('block:30', site),
-    browse(1)                                            // charges allowances meanwhile
+    browse(1) // charges allowances meanwhile
   ]);
   const res = await send({ type: 'blockStatus' });
   assert.equal(res.sets.focus.reason, 'lockdown');

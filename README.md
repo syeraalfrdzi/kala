@@ -123,12 +123,12 @@ path, so loading it from another folder starts with empty data.
 The four complaints that come up most often in reviews of popular trackers,
 and what this one does about them:
 
-| Complaint about other trackers | Here |
-|---|---|
-| Video watching time is recorded far lower than reality | Playing media counts as active, even while you sit still |
-| The domain list turns into clutter and can't be cleaned | Delete history per domain, or ignore a domain entirely |
-| Data is lost when you move or reinstall the browser | Full JSON export/import, plus CSV export |
-| History beyond three days is behind a paywall | No paid tier, no account, no server |
+| Complaint about other trackers                          | Here                                                     |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| Video watching time is recorded far lower than reality  | Playing media counts as active, even while you sit still |
+| The domain list turns into clutter and can't be cleaned | Delete history per domain, or ignore a domain entirely   |
+| Data is lost when you move or reinstall the browser     | Full JSON export/import, plus CSV export                 |
+| History beyond three days is behind a paywall           | No paid tier, no account, no server                      |
 
 Plus one number that is rarely there: **how many times** a day you open a site,
 not just the total. Opening Instagram 40 times for 25 minutes is a different
@@ -259,15 +259,15 @@ export from the **Data** tab is your only backup.
 
 Permissions requested, and why:
 
-| Permission | Used for |
-|---|---|
-| `tabs` | reading the URL of the active tab, redirecting blocked tabs |
-| `storage` | transient state + settings |
-| `idle` | noticing when you are away from the computer |
-| `alarms` | waking the service worker every minute, and at the end of a pomodoro phase |
-| `notifications` | daily limit warnings, pomodoro phase changes, right-click confirmations |
-| `contextMenus` | the "Block this site" and "Set a daily limit" right-click menu |
-| `<all_urls>` | the content script that reports media playback state |
+| Permission      | Used for                                                                   |
+| --------------- | -------------------------------------------------------------------------- |
+| `tabs`          | reading the URL of the active tab, redirecting blocked tabs                |
+| `storage`       | transient state + settings                                                 |
+| `idle`          | noticing when you are away from the computer                               |
+| `alarms`        | waking the service worker every minute, and at the end of a pomodoro phase |
+| `notifications` | daily limit warnings, pomodoro phase changes, right-click confirmations    |
+| `contextMenus`  | the "Block this site" and "Set a daily limit" right-click menu             |
+| `<all_urls>`    | the content script that reports media playback state                       |
 
 ## Tests
 

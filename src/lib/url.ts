@@ -8,13 +8,23 @@ export interface ParsedUrl {
 export type Level = 'domain' | 'path';
 
 const SKIP_PROTOCOLS = new Set([
-  'chrome:', 'chrome-extension:', 'edge:', 'about:', 'devtools:',
-  'view-source:', 'moz-extension:', 'brave:', 'opera:', 'vivaldi:'
+  'chrome:',
+  'chrome-extension:',
+  'edge:',
+  'about:',
+  'devtools:',
+  'view-source:',
+  'moz-extension:',
+  'brave:',
+  'opera:',
+  'vivaldi:'
 ]);
 
 /** Lowercase domain with "www." stripped. */
 export function toDomain(hostname: string | null | undefined): string {
-  return String(hostname || '').toLowerCase().replace(/^www\./, '');
+  return String(hostname || '')
+    .toLowerCase()
+    .replace(/^www\./, '');
 }
 
 /**
@@ -52,7 +62,10 @@ export function makeKey(date: string, domain: string, path: string, level: Level
 }
 
 /** Match a domain against the ignore list, subdomains included. */
-export function isExcluded(domain: string | null | undefined, excludes: readonly string[] | null | undefined): boolean {
+export function isExcluded(
+  domain: string | null | undefined,
+  excludes: readonly string[] | null | undefined
+): boolean {
   if (!domain || !excludes || !excludes.length) return false;
   const d = toDomain(domain);
   return excludes.some((raw) => {

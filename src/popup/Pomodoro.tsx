@@ -1,10 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  PHASE_LABEL, formatClock, isDue, isRunning, phaseMs, remainingMs
+  PHASE_LABEL,
+  formatClock,
+  isDue,
+  isRunning,
+  phaseMs,
+  remainingMs
 } from '../lib/pomodoro.ts';
 import { saveSettings } from '../lib/db.ts';
 import type { Settings } from '../lib/db.ts';
-import type { PomodoroAction, PomodoroSnapshot, ResponseFor, WorkerRequest } from '../lib/messages.ts';
+import type {
+  PomodoroAction,
+  PomodoroSnapshot,
+  ResponseFor,
+  WorkerRequest
+} from '../lib/messages.ts';
 import MinutesInput from '../ui/MinutesInput.tsx';
 
 /**
@@ -20,12 +30,17 @@ export default function Pomodoro({ send }: PomodoroProps) {
   const [snap, setSnap] = useState<PomodoroSnapshot | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  const act = useCallback(async (action: PomodoroAction) => {
-    const res = await send({ type: 'pomodoro', action });
-    if (res?.ok) setSnap(res);
-  }, [send]);
+  const act = useCallback(
+    async (action: PomodoroAction) => {
+      const res = await send({ type: 'pomodoro', action });
+      if (res?.ok) setSnap(res);
+    },
+    [send]
+  );
 
-  useEffect(() => { act('get'); }, [act]);
+  useEffect(() => {
+    act('get');
+  }, [act]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
@@ -35,14 +50,19 @@ export default function Pomodoro({ send }: PomodoroProps) {
   // When the phase runs out while the popup is open, ask the worker to roll
   // over instead of waiting for its alarm.
   const due = snap ? isDue(snap.state, now) : false;
-  useEffect(() => { if (due) act('get'); }, [due, act]);
+  useEffect(() => {
+    if (due) act('get');
+  }, [due, act]);
 
   // Lengths and the block set choice are plain settings; the worker reads
   // them when a phase (or, for block sets, a run) begins.
-  const setSetting = useCallback(async (patch: Partial<Settings>) => {
-    await saveSettings(patch);
-    act('get');
-  }, [act]);
+  const setSetting = useCallback(
+    async (patch: Partial<Settings>) => {
+      await saveSettings(patch);
+      act('get');
+    },
+    [act]
+  );
 
   if (!snap) return <hr />;
 
@@ -74,7 +94,9 @@ export default function Pomodoro({ send }: PomodoroProps) {
           {Array.from({ length: config.longEvery }, (_, i) => (
             <i key={i} className={i < filled ? 'on' : ''} />
           ))}
-          <span className="tiny muted" style={{ marginLeft: 4 }}>{today.count} today</span>
+          <span className="tiny muted" style={{ marginLeft: 4 }}>
+            {today.count} today
+          </span>
         </span>
       </div>
 
@@ -88,8 +110,16 @@ export default function Pomodoro({ send }: PomodoroProps) {
               {idle ? 'Start focus' : 'Start'}
             </button>
           )}
-          {!idle && <button onClick={() => act('skip')} title="Skip to the next phase">Skip</button>}
-          {!idle && <button className="ghost" onClick={() => act('reset')} title="Stop the timer">Reset</button>}
+          {!idle && (
+            <button onClick={() => act('skip')} title="Skip to the next phase">
+              Skip
+            </button>
+          )}
+          {!idle && (
+            <button className="ghost" onClick={() => act('reset')} title="Stop the timer">
+              Reset
+            </button>
+          )}
         </span>
       </div>
 
@@ -97,18 +127,30 @@ export default function Pomodoro({ send }: PomodoroProps) {
         <div className="pomo-lengths tiny muted">
           <label>
             Focus
-            <MinutesInput min={1} max={180} value={config.focusMin}
-                          onCommit={(n) => setSetting({ pomoFocusMin: n })} />
+            <MinutesInput
+              min={1}
+              max={180}
+              value={config.focusMin}
+              onCommit={(n) => setSetting({ pomoFocusMin: n })}
+            />
           </label>
           <label>
             Break
-            <MinutesInput min={1} max={60} value={config.shortMin}
-                          onCommit={(n) => setSetting({ pomoShortMin: n })} />
+            <MinutesInput
+              min={1}
+              max={60}
+              value={config.shortMin}
+              onCommit={(n) => setSetting({ pomoShortMin: n })}
+            />
           </label>
           <label>
             Long
-            <MinutesInput min={1} max={120} value={config.longMin}
-                          onCommit={(n) => setSetting({ pomoLongMin: n })} />
+            <MinutesInput
+              min={1}
+              max={120}
+              value={config.longMin}
+              onCommit={(n) => setSetting({ pomoLongMin: n })}
+            />
           </label>
           <span>min</span>
         </div>

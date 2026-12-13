@@ -1,13 +1,24 @@
 // Site categories and the Sites-tab search: pure functions, no browser.
 import assert from 'node:assert/strict';
 import {
-  UNCATEGORIZED, categoryList, categoryOf, cleanCategoryName, matchesSearch, totalsByCategory
+  UNCATEGORIZED,
+  categoryList,
+  categoryOf,
+  cleanCategoryName,
+  matchesSearch,
+  totalsByCategory
 } from '../src/lib/categories.ts';
 
 let pass = 0;
 const t = (name: string, fn: () => void): void => {
-  try { fn(); pass++; console.log('  ok  ', name); }
-  catch (e) { console.error('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
+  try {
+    fn();
+    pass++;
+    console.log('  ok  ', name);
+  } catch (e) {
+    console.error('  FAIL', name, '\n       ', (e as Error).message);
+    process.exitCode = 1;
+  }
 };
 
 t('well-known sites get a built-in category, others none', () => {
@@ -29,7 +40,10 @@ t('the user\'s choice beats the built-in guess, including "Uncategorized"', () =
 });
 
 t('the pick list holds defaults, custom names and names in use, once each', () => {
-  const list = categoryList({ customCategories: ['Finance', 'Work'], categories: { 'a.com': 'Health' } });
+  const list = categoryList({
+    customCategories: ['Finance', 'Work'],
+    categories: { 'a.com': 'Health' }
+  });
   assert.ok(list.includes('Finance') && list.includes('Health'));
   assert.equal(list.filter((n) => n === 'Work').length, 1);
   assert.ok(!list.includes(UNCATEGORIZED));
@@ -53,9 +67,14 @@ t('search matches domain, category or page path; every word must hit', () => {
 
 t('category totals are summed and sorted', () => {
   const totals = totalsByCategory([
-    { category: 'Work', seconds: 100 }, { category: 'Social', seconds: 400 }, { category: 'Work', seconds: 50 }
+    { category: 'Work', seconds: 100 },
+    { category: 'Social', seconds: 400 },
+    { category: 'Work', seconds: 50 }
   ]);
-  assert.deepEqual(totals, [{ name: 'Social', seconds: 400 }, { name: 'Work', seconds: 150 }]);
+  assert.deepEqual(totals, [
+    { name: 'Social', seconds: 400 },
+    { name: 'Work', seconds: 150 }
+  ]);
 });
 
 console.log(`\n${pass} checks passed`);

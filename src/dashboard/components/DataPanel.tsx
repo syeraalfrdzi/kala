@@ -43,10 +43,11 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
     const head = 'date,level,domain,path,seconds,time,sessions\n';
     const body = rows
       .sort((a, b) => a.date.localeCompare(b.date) || a.domain.localeCompare(b.domain))
-      .map((r) => [
-        r.date, r.level, r.domain, r.path || '',
-        r.seconds, formatDuration(r.seconds), r.sessions
-      ].map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(','))
+      .map((r) =>
+        [r.date, r.level, r.domain, r.path || '', r.seconds, formatDuration(r.seconds), r.sessions]
+          .map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v))
+          .join(',')
+      )
       .join('\n');
     download(`kala-${stamp()}.csv`, head + body, 'text/csv');
     setStatus('CSV file downloaded.');
@@ -61,10 +62,13 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
         title: 'Import this file?',
         body: (
           <>
-            <p><b>{file.name}</b> holds {Array.isArray(payload?.rows) ? payload.rows.length : 0} rows.</p>
             <p>
-              Merge adds its time onto what is already stored. Replace deletes
-              everything stored now, settings included, and keeps only the file.
+              <b>{file.name}</b> holds {Array.isArray(payload?.rows) ? payload.rows.length : 0}{' '}
+              rows.
+            </p>
+            <p>
+              Merge adds its time onto what is already stored. Replace deletes everything stored
+              now, settings included, and keeps only the file.
             </p>
           </>
         ),
@@ -73,7 +77,10 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
           { label: 'Replace everything', value: 'replace', tone: 'danger' }
         ]
       });
-      if (!mode) { setStatus('Import cancelled.'); return; }
+      if (!mode) {
+        setStatus('Import cancelled.');
+        return;
+      }
       const n = await importAll(payload, mode);
       setStatus(`${n} rows imported (${mode === 'merge' ? 'merged' : 'replaced'}).`);
       onReload();
@@ -102,13 +109,12 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
       <section className="card">
         <h3 className="chart-title">Where your data lives</h3>
         <p className="chart-caveat">
-          All of it in this browser's IndexedDB. No server, no account, nothing
-          sent anywhere. The honest consequence: wiping the browser profile wipes
-          the data, so a periodic export is your only backup.
+          All of it in this browser's IndexedDB. No server, no account, nothing sent anywhere. The
+          honest consequence: wiping the browser profile wipes the data, so a periodic export is
+          your only backup.
         </p>
         <div className="row tiny muted">
-          <span>{stats.rowCount} rows</span>·
-          <span>{stats.domainCount} domains</span>·
+          <span>{stats.rowCount} rows</span>·<span>{stats.domainCount} domains</span>·
           <span>since {stats.firstDate || '—'}</span>
         </div>
       </section>
@@ -116,17 +122,28 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
       <section className="card">
         <h3 className="chart-title">Backup &amp; transfer</h3>
         <p className="chart-caveat">
-          JSON can be imported back, including on another computer. CSV is for
-          working with the numbers in a spreadsheet.
+          JSON can be imported back, including on another computer. CSV is for working with the
+          numbers in a spreadsheet.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button className="primary" onClick={doExportJson}>Export JSON</button>
+          <button className="primary" onClick={doExportJson}>
+            Export JSON
+          </button>
           <button onClick={doExportCsv}>Export CSV</button>
           <button onClick={() => fileRef.current!.click()}>Import JSON</button>
-          <input ref={fileRef} type="file" accept="application/json,.json"
-                 onChange={doImport} style={{ display: 'none' }} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={doImport}
+            style={{ display: 'none' }}
+          />
         </div>
-        {status && <p className="tiny muted" style={{ marginBottom: 0, marginTop: 12 }}>{status}</p>}
+        {status && (
+          <p className="tiny muted" style={{ marginBottom: 0, marginTop: 12 }}>
+            {status}
+          </p>
+        )}
       </section>
 
       <section className="card">
@@ -134,8 +151,11 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
         <div className="field" style={{ marginBottom: 0 }}>
           <label htmlFor="retention">Delete old data automatically</label>
           <div className="row">
-            <select id="retention" value={settings.retentionDays}
-                    onChange={(e) => onChange({ retentionDays: Number(e.target.value) })}>
+            <select
+              id="retention"
+              value={settings.retentionDays}
+              onChange={(e) => onChange({ retentionDays: Number(e.target.value) })}
+            >
               <option value={0}>Keep forever</option>
               <option value={30}>Older than 30 days</option>
               <option value={90}>Older than 90 days</option>
@@ -150,7 +170,9 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
         <p className="chart-caveat">
           Clears the entire history. Settings and the ignore list are kept.
         </p>
-        <button className="danger" onClick={doClear}>Delete entire history</button>
+        <button className="danger" onClick={doClear}>
+          Delete entire history
+        </button>
       </section>
     </div>
   );

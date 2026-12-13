@@ -32,11 +32,16 @@ import type { WorkerMessages } from '../lib/messages.ts';
     if (!force && playing === lastSent) return;
     lastSent = playing;
     try {
-      const message: WorkerMessages['heartbeat']['request'] = { type: 'heartbeat', mediaPlaying: playing };
+      const message: WorkerMessages['heartbeat']['request'] = {
+        type: 'heartbeat',
+        mediaPlaying: playing
+      };
       chrome.runtime.sendMessage(message, () => {
         void chrome.runtime.lastError; // worker asleep: ignore
       });
-    } catch { /* extension context invalidated */ }
+    } catch {
+      /* extension context invalidated */
+    }
   }
 
   function tick(): void {

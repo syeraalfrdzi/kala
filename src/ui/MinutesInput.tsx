@@ -5,17 +5,28 @@ import React, { useEffect, useState } from 'react';
  * (the field may be empty mid-edit); on blur or Enter the draft is clamped to
  * [min, max] and reported, or thrown away if it is not a number.
  */
-interface MinutesInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'min' | 'max'> {
+interface MinutesInputProps extends Omit<
+  React.InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'min' | 'max'
+> {
   value: number;
   min?: number;
   max?: number;
   onCommit: (value: number) => void;
 }
 
-export default function MinutesInput({ value, min = 1, max = 180, onCommit, ...rest }: MinutesInputProps) {
+export default function MinutesInput({
+  value,
+  min = 1,
+  max = 180,
+  onCommit,
+  ...rest
+}: MinutesInputProps) {
   const [draft, setDraft] = useState(String(value));
 
-  useEffect(() => { setDraft(String(value)); }, [value]);
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
 
   function commit() {
     const n = Math.round(Number(draft));
@@ -30,11 +41,17 @@ export default function MinutesInput({ value, min = 1, max = 180, onCommit, ...r
 
   return (
     <input
-      type="number" inputMode="numeric" min={min} max={max} step="1"
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      step="1"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
       {...rest}
     />
   );

@@ -123,7 +123,11 @@ function begin(
 }
 
 /** Start a focus session from idle (with the chosen block sets), or resume a paused phase. */
-export function start(state: PomodoroState, cfg: PomodoroConfig, now: number = Date.now()): PomodoroState {
+export function start(
+  state: PomodoroState,
+  cfg: PomodoroConfig,
+  now: number = Date.now()
+): PomodoroState {
   if (state.phase === 'idle') return begin('focus', cfg, now, 0, true, cfg.blockSetIds);
   if (state.paused) {
     return { ...state, paused: false, endsAt: now + state.remainingMs, remainingMs: 0 };
