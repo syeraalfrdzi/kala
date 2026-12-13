@@ -218,15 +218,16 @@ of the accuracy fix.
 
 ```
 src/
-  background/index.js   service worker: all tracking logic
-  content/heartbeat.js  one job: report media that is playing
-  lib/db.js             IndexedDB, daily aggregates, export/import
-  lib/url.js            URL -> domain + path, ignore list
-  lib/time.js           local dates & duration formatting
-  lib/pomodoro.js       pomodoro state machine (pure functions)
-  lib/blocksets.js      block set rules: sites, periods, allowances
-  lib/categories.js     site categories and the Sites-tab search
-  ui/Dialog.jsx         the app's own confirm / prompt dialog
+  background/index.ts   service worker: all tracking logic
+  content/heartbeat.ts  one job: report media that is playing
+  lib/db.ts             IndexedDB, daily aggregates, export/import
+  lib/url.ts            URL -> domain + path, ignore list
+  lib/time.ts           local dates & duration formatting
+  lib/pomodoro.ts       pomodoro state machine (pure functions)
+  lib/blocksets.ts      block set rules: sites, periods, allowances
+  lib/categories.ts     site categories and the Sites-tab search
+  lib/messages.ts       the worker's messages and their replies, typed
+  ui/Dialog.tsx         the app's own confirm / prompt dialog
   popup/                live timer + pomodoro + top five sites
   dashboard/            stats, table, settings, data controls
 public/
@@ -277,22 +278,29 @@ bun run test
 Use `bun run test`, not `bun test`: the suites are plain scripts, each with its
 own fake Chrome API, and Bun's built-in test runner cannot run them.
 
+The code is strict TypeScript. Vite only strips the types, so check them
+separately:
+
+```bash
+bun run typecheck
+```
+
 Five suites, 76 checks, no browser required:
 
-- `engine.test.mjs` — URL parsing, time formatting, second accumulation,
+- `engine.test.ts` — URL parsing, time formatting, second accumulation,
   session counting, hourly distribution, export/import (`fake-indexeddb`).
-- `limits.test.mjs` — the daily-limit path end to end against a fake Chrome
+- `limits.test.ts` — the daily-limit path end to end against a fake Chrome
   API: the 80% warning, the redirect to the block page, the clock stopping on
   that page, snooze, re-blocking once snooze lapses, and blocking on navigation
   rather than a minute later.
-- `pomodoro.test.mjs` — the pomodoro state machine, then the worker path
+- `pomodoro.test.ts` — the pomodoro state machine, then the worker path
   against a fake Chrome API: alarm scheduling, pause/resume, the rollover into
   a break, a missed alarm, skip, auto-start off, and reset.
-- `blocksets.test.mjs` — block set rules (site matching, periods,
+- `blocksets.test.ts` — block set rules (site matching, periods,
   allowances), then the worker path: an allowance running out and coming
   back, a period starting, an exception, lockdown, pomodoro focus, and the
   right-click menu.
-- `categories.test.mjs` — built-in and user categories, subdomain
+- `categories.test.ts` — built-in and user categories, subdomain
   inheritance, and search matching.
 
 ## Contributing
