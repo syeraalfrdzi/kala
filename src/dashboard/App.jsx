@@ -5,13 +5,13 @@ import {
   getSettings,
   saveSettings,
   deleteDomain,
-} from "../lib/db.js";
+} from "../lib/db.ts";
 import {
   dateKey,
   lastNDates,
   formatDuration,
   formatHour,
-} from "../lib/time.js";
+} from "../lib/time.ts";
 import TopDomains from "./components/TopDomains.jsx";
 import HourChart from "./components/HourChart.jsx";
 import TrendChart from "./components/TrendChart.jsx";
@@ -19,7 +19,7 @@ import DomainTable from "./components/DomainTable.jsx";
 import SettingsPanel from "./components/SettingsPanel.jsx";
 import DataPanel from "./components/DataPanel.jsx";
 import BlockSetsPanel from "./components/BlockSetsPanel.jsx";
-import { UNCATEGORIZED, categoryList } from "../lib/categories.js";
+import { UNCATEGORIZED, categoryList } from "../lib/categories.ts";
 import { useDialog } from "../ui/Dialog.jsx";
 
 const RANGES = [

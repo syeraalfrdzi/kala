@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Tooltip from './Tooltip.jsx';
-import { formatDuration } from '../../lib/time.js';
+import { formatDuration } from '../../lib/time.ts';
 import useWidth from './useWidth.js';
 
 const ROW_H = 34;

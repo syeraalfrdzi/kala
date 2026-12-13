@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import MinutesInput from '../../ui/MinutesInput.jsx';
 import {
   REASON_TEXT, newBlockSet, parsePeriods, parseSites, remainingAllowance
-} from '../../lib/blocksets.js';
-import { formatDuration } from '../../lib/time.js';
+} from '../../lib/blocksets.ts';
+import { formatDuration } from '../../lib/time.ts';
 import { useDialog } from '../../ui/Dialog.jsx';
 
 // Monday first, mapped onto Date#getDay() numbers.

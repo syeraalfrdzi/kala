@@ -5,37 +5,138 @@
 // One row per (date x domain) and one per (date x domain+path), so it grows
 // slowly and never needs automatic pruning to stay usable.
 
-import { dateKey, hourOf } from './time.js';
+import { dateKey, hourOf } from './time.ts';
+import type { Level } from './url.ts';
+import type { BlockSet, SiteBlocks, UsageEntry } from './blocksets.ts';
 
 const DB_NAME = 'domain-screen-time';
 const DB_VERSION = 1;
 const STORE_DAYS = 'days';
 const STORE_META = 'meta';
 
-export const DEFAULT_SETTINGS = {
-  idleSeconds: 60,          // chrome.idle threshold
-  countMediaAsActive: true, // playing video/audio still counts as active
-  pathDepth: 1,             // 1 -> /watch, 2 -> /user/repo, 0 -> domain only
-  excludes: [],             // domains never tracked at all
-  limits: {},               // { "youtube.com": 60 }  -> minutes per day
-  blockOnLimit: true,       // redirect tabs to the reminder page past the limit
-  warnAtPercent: 80,        // early warning notification
-  sessionGapSeconds: 30,    // gap that separates two sessions
-  retentionDays: 0,         // 0 = keep forever
-  pomoFocusMin: 25,         // pomodoro: focus length in minutes
-  pomoShortMin: 5,          // pomodoro: short break
-  pomoLongMin: 15,          // pomodoro: long break
-  pomoLongEvery: 4,         // long break after this many focus sessions
-  pomoAutoStart: false,     // next phase starts on its own
-  pomoBlockSetIds: [],      // block sets the next pomodoro run enforces during focus
-  blockSets: [],            // see lib/blocksets.js
-  categories: {},           // { "youtube.com": "Entertainment" } user choices
-  customCategories: []      // category names the user added
+export const EXPORT_FORMAT = 'domain-screen-time/v1';
+
+export interface Settings {
+  /** chrome.idle threshold. */
+  idleSeconds: number;
+  /** Playing video/audio still counts as active. */
+  countMediaAsActive: boolean;
+  /** 1 -> /watch, 2 -> /user/repo, 0 -> domain only. */
+  pathDepth: number;
+  /** Domains never tracked at all. */
+  excludes: string[];
+  /** { "youtube.com": 60 } -> minutes per day. */
+  limits: Record<string, number>;
+  /** Redirect tabs to the reminder page past the limit. */
+  blockOnLimit: boolean;
+  /** Early warning notification. */
+  warnAtPercent: number;
+  /** Gap that separates two sessions. */
+  sessionGapSeconds: number;
+  /** 0 = keep forever. */
+  retentionDays: number;
+  /** Pomodoro: focus length in minutes. */
+  pomoFocusMin: number;
+  /** Pomodoro: short break. */
+  pomoShortMin: number;
+  /** Pomodoro: long break. */
+  pomoLongMin: number;
+  /** Long break after this many focus sessions. */
+  pomoLongEvery: number;
+  /** Next phase starts on its own. */
+  pomoAutoStart: boolean;
+  /** Block sets the next pomodoro run enforces during focus. */
+  pomoBlockSetIds: string[];
+  /** See lib/blocksets.ts. */
+  blockSets: BlockSet[];
+  /** { "youtube.com": "Entertainment" } user choices. */
+  categories: Record<string, string>;
+  /** Category names the user added. */
+  customCategories: string[];
+}
+
+export interface DayRow {
+  /** `${date}|${domain}` or `${date}|${domain}${path}`. */
+  id: string;
+  date: string;
+  level: Level;
+  domain: string;
+  path: string;
+  seconds: number;
+  sessions: number;
+  byHour: number[];
+  firstAt: number;
+  lastEndAt: number;
+}
+
+/**
+ * Runtime state for block sets, kept apart from the settings so that an
+ * allowance ticking down never rewrites the configuration.
+ */
+export interface BlockState {
+  /** { [setId]: { start, seconds } } time used in the current window. */
+  usage: Record<string, UsageEntry>;
+  /** { [setId]: untilTimestamp } */
+  lockdown: Record<string, number>;
+  /** One-off blocks from the right-click menu. */
+  siteBlocks: SiteBlocks;
+}
+
+export interface PomodoroDay {
+  count: number;
+  minutes: number;
+}
+
+/** Completed focus sessions per day: { '2026-12-11': { count, minutes } }. */
+export type PomodoroLog = Record<string, PomodoroDay>;
+
+export interface ExportPayload {
+  format: typeof EXPORT_FORMAT;
+  exportedAt: string;
+  settings: Settings;
+  rows: DayRow[];
+}
+
+export type ImportMode = 'merge' | 'replace';
+
+export interface TimeSlice {
+  domain: string;
+  path?: string;
+  seconds: number;
+  startedAt: number;
+  endedAt: number;
+  sessionGapSeconds?: number;
+}
+
+interface MetaRow<T> {
+  k: string;
+  v: T;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  idleSeconds: 60,
+  countMediaAsActive: true,
+  pathDepth: 1,
+  excludes: [],
+  limits: {},
+  blockOnLimit: true,
+  warnAtPercent: 80,
+  sessionGapSeconds: 30,
+  retentionDays: 0,
+  pomoFocusMin: 25,
+  pomoShortMin: 5,
+  pomoLongMin: 15,
+  pomoLongEvery: 4,
+  pomoAutoStart: false,
+  pomoBlockSetIds: [],
+  blockSets: [],
+  categories: {},
+  customCategories: []
 };
 
-let dbPromise = null;
+let dbPromise: Promise<IDBDatabase> | null = null;
 
-export function openDb() {
+export function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -57,9 +158,9 @@ export function openDb() {
   return dbPromise;
 }
 
-function tx(db, stores, mode) {
+function tx(db: IDBDatabase, stores: string[], mode: IDBTransactionMode) {
   const t = db.transaction(stores, mode);
-  const done = new Promise((resolve, reject) => {
+  const done = new Promise<void>((resolve, reject) => {
     t.oncomplete = () => resolve();
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error);
@@ -67,22 +168,26 @@ function tx(db, stores, mode) {
   return { t, done };
 }
 
-const asPromise = (req) =>
+const asPromise = <T>(req: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 
+/** Read one row of the meta store. */
+const getMeta = <T>(store: IDBObjectStore, key: string) =>
+  asPromise(store.get(key) as IDBRequest<MetaRow<T> | undefined>);
+
 /* --------------------------------------------------------------- settings */
 
-export async function getSettings() {
+export async function getSettings(): Promise<Settings> {
   const db = await openDb();
   const { t } = tx(db, [STORE_META], 'readonly');
-  const row = await asPromise(t.objectStore(STORE_META).get('settings'));
+  const row = await getMeta<Partial<Settings>>(t.objectStore(STORE_META), 'settings');
   return { ...DEFAULT_SETTINGS, ...(row?.v || {}) };
 }
 
-export async function saveSettings(patch) {
+export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
   const current = await getSettings();
   const next = { ...current, ...patch };
   const db = await openDb();
@@ -94,47 +199,41 @@ export async function saveSettings(patch) {
 
 /* --------------------------------------------------------------- pomodoro */
 
-// Completed focus sessions per day: { '2026-12-11': { count, minutes } }.
-// Small enough to live in a single meta row.
+// Completed focus sessions per day. Small enough to live in a single meta row.
 
-export async function getPomodoroLog() {
+export async function getPomodoroLog(): Promise<PomodoroLog> {
   const db = await openDb();
   const { t } = tx(db, [STORE_META], 'readonly');
-  const row = await asPromise(t.objectStore(STORE_META).get('pomodoro'));
+  const row = await getMeta<PomodoroLog>(t.objectStore(STORE_META), 'pomodoro');
   return row?.v || {};
 }
 
-export async function getPomodoroDay(date = dateKey()) {
+export async function getPomodoroDay(date: string = dateKey()): Promise<PomodoroDay> {
   const log = await getPomodoroLog();
   return log[date] || { count: 0, minutes: 0 };
 }
 
 /** Record one completed focus session. Returns that day's new totals. */
-export async function addPomodoroSession(minutes, date = dateKey()) {
+export async function addPomodoroSession(minutes: number, date: string = dateKey()): Promise<PomodoroDay> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_META], 'readwrite');
   const store = t.objectStore(STORE_META);
-  const row = await asPromise(store.get('pomodoro'));
+  const row = await getMeta<PomodoroLog>(store, 'pomodoro');
   const log = row?.v || {};
   const day = log[date] || { count: 0, minutes: 0 };
-  log[date] = { count: day.count + 1, minutes: day.minutes + (minutes || 0) };
+  const next = { count: day.count + 1, minutes: day.minutes + (minutes || 0) };
+  log[date] = next;
   store.put({ k: 'pomodoro', v: log });
   await done;
-  return log[date];
+  return next;
 }
 
 /* ------------------------------------------------------------- block sets */
 
-// Runtime state for block sets, kept apart from the settings so that an
-// allowance ticking down never rewrites the configuration:
-//   usage:    { [setId]: { start, seconds } }  time used in the current window
-//   lockdown: { [setId]: untilTimestamp }
-//   siteBlocks: { [domain]: untilTimestamp }   one-off blocks from the right-click menu
-
-export async function getBlockState() {
+export async function getBlockState(): Promise<BlockState> {
   const db = await openDb();
   const { t } = tx(db, [STORE_META], 'readonly');
-  const row = await asPromise(t.objectStore(STORE_META).get('blockState'));
+  const row = await getMeta<Partial<BlockState>>(t.objectStore(STORE_META), 'blockState');
   return { usage: {}, lockdown: {}, siteBlocks: {}, ...(row?.v || {}) };
 }
 
@@ -144,19 +243,19 @@ export async function getBlockState() {
  * `mutate(state)` must be synchronous: awaiting anything that is not an
  * IndexedDB request would let the transaction auto-commit midway.
  */
-export async function updateBlockState(mutate) {
+export async function updateBlockState(mutate: (state: BlockState) => void): Promise<BlockState> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_META], 'readwrite');
   const store = t.objectStore(STORE_META);
-  const row = await asPromise(store.get('blockState'));
-  const state = { usage: {}, lockdown: {}, siteBlocks: {}, ...(row?.v || {}) };
+  const row = await getMeta<Partial<BlockState>>(store, 'blockState');
+  const state: BlockState = { usage: {}, lockdown: {}, siteBlocks: {}, ...(row?.v || {}) };
   mutate(state);
   store.put({ k: 'blockState', v: state });
   await done;
   return state;
 }
 
-export async function saveBlockState(state) {
+export async function saveBlockState(state: BlockState): Promise<BlockState> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_META], 'readwrite');
   t.objectStore(STORE_META).put({ k: 'blockState', v: state });
@@ -166,10 +265,10 @@ export async function saveBlockState(state) {
 
 /* ---------------------------------------------------------------- writing */
 
-function emptyRow(id, date, level, domain, path) {
+function emptyRow(id: string, date: string, level: Level, domain: string, path: string | undefined): DayRow {
   return {
     id, date, level, domain,
-    path: level === 'path' ? path : '',
+    path: level === 'path' ? (path as string) : '',
     seconds: 0,
     sessions: 0,
     byHour: new Array(24).fill(0),
@@ -181,10 +280,10 @@ function emptyRow(id, date, level, domain, path) {
 /**
  * Add one slice of time. Called often by the service worker, so everything
  * happens inside a single transaction.
- *
- * @returns {Promise<{domainSeconds:number, domainSessions:number}>}
  */
-export async function addTime({ domain, path, seconds, startedAt, endedAt, sessionGapSeconds = 30 }) {
+export async function addTime(
+  { domain, path, seconds, startedAt, endedAt, sessionGapSeconds = 30 }: TimeSlice
+): Promise<{ domainSeconds: number; domainSessions: number }> {
   if (!domain || !(seconds > 0)) return { domainSeconds: 0, domainSessions: 0 };
 
   const date = dateKey(startedAt);
@@ -194,14 +293,14 @@ export async function addTime({ domain, path, seconds, startedAt, endedAt, sessi
   const { t, done } = tx(db, [STORE_DAYS], 'readwrite');
   const store = t.objectStore(STORE_DAYS);
 
-  const targets = [{ level: 'domain', id: `${date}|${domain}` }];
+  const targets: { level: Level; id: string }[] = [{ level: 'domain', id: `${date}|${domain}` }];
   if (path) targets.push({ level: 'path', id: `${date}|${domain}${path}` });
 
   let domainSeconds = 0;
   let domainSessions = 0;
 
   for (const target of targets) {
-    const existing = await asPromise(store.get(target.id));
+    const existing = await asPromise(store.get(target.id) as IDBRequest<DayRow | undefined>);
     const row = existing || emptyRow(target.id, date, target.level, domain, path);
     if (!Array.isArray(row.byHour) || row.byHour.length !== 24) {
       row.byHour = new Array(24).fill(0);
@@ -230,42 +329,42 @@ export async function addTime({ domain, path, seconds, startedAt, endedAt, sessi
 
 /* ---------------------------------------------------------------- queries */
 
-export async function getByDateRange(fromDate, toDate) {
+export async function getByDateRange(fromDate: string, toDate: string): Promise<DayRow[]> {
   const db = await openDb();
   const { t } = tx(db, [STORE_DAYS], 'readonly');
   const idx = t.objectStore(STORE_DAYS).index('date');
-  return asPromise(idx.getAll(IDBKeyRange.bound(fromDate, toDate)));
+  return asPromise(idx.getAll(IDBKeyRange.bound(fromDate, toDate)) as IDBRequest<DayRow[]>);
 }
 
-export async function getAllRows() {
+export async function getAllRows(): Promise<DayRow[]> {
   const db = await openDb();
   const { t } = tx(db, [STORE_DAYS], 'readonly');
-  return asPromise(t.objectStore(STORE_DAYS).getAll());
+  return asPromise(t.objectStore(STORE_DAYS).getAll() as IDBRequest<DayRow[]>);
 }
 
 /** Seconds already spent on one domain today. */
-export async function getTodaySeconds(domain, date = dateKey()) {
+export async function getTodaySeconds(domain: string, date: string = dateKey()): Promise<number> {
   const db = await openDb();
   const { t } = tx(db, [STORE_DAYS], 'readonly');
-  const row = await asPromise(t.objectStore(STORE_DAYS).get(`${date}|${domain}`));
+  const row = await asPromise(t.objectStore(STORE_DAYS).get(`${date}|${domain}`) as IDBRequest<DayRow | undefined>);
   return row ? row.seconds : 0;
 }
 
 /* ----------------------------------------------------------- data control */
 
 /** Delete a domain's entire history, path rows included. */
-export async function deleteDomain(domain) {
+export async function deleteDomain(domain: string): Promise<number> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_DAYS], 'readwrite');
   const store = t.objectStore(STORE_DAYS);
-  const rows = await asPromise(store.index('domain').getAll(IDBKeyRange.only(domain)));
+  const rows = await asPromise(store.index('domain').getAll(IDBKeyRange.only(domain)) as IDBRequest<DayRow[]>);
   rows.forEach((r) => store.delete(r.id));
   await done;
   return rows.length;
 }
 
 /** Delete data older than n days. 0 = keep forever. */
-export async function pruneOlderThan(days) {
+export async function pruneOlderThan(days: number): Promise<number> {
   if (!days) return 0;
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
@@ -273,23 +372,25 @@ export async function pruneOlderThan(days) {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_DAYS], 'readwrite');
   const store = t.objectStore(STORE_DAYS);
-  const rows = await asPromise(store.index('date').getAll(IDBKeyRange.upperBound(cutoffKey, true)));
+  const rows = await asPromise(
+    store.index('date').getAll(IDBKeyRange.upperBound(cutoffKey, true)) as IDBRequest<DayRow[]>
+  );
   rows.forEach((r) => store.delete(r.id));
   await done;
   return rows.length;
 }
 
-export async function clearAll() {
+export async function clearAll(): Promise<void> {
   const db = await openDb();
   const { t, done } = tx(db, [STORE_DAYS], 'readwrite');
   t.objectStore(STORE_DAYS).clear();
   await done;
 }
 
-export async function exportAll() {
+export async function exportAll(): Promise<ExportPayload> {
   const [rows, settings] = await Promise.all([getAllRows(), getSettings()]);
   return {
-    format: 'domain-screen-time/v1',
+    format: EXPORT_FORMAT,
     exportedAt: new Date().toISOString(),
     settings,
     rows
@@ -299,9 +400,13 @@ export async function exportAll() {
 /**
  * Import an export file. 'merge' adds seconds onto matching dates,
  * 'replace' overwrites everything.
+ *
+ * `payload` comes from a file the user picked, so nothing about its shape is
+ * trusted until it has been checked.
  */
-export async function importAll(payload, mode = 'merge') {
-  if (!payload || payload.format !== 'domain-screen-time/v1' || !Array.isArray(payload.rows)) {
+export async function importAll(payload: unknown, mode: ImportMode = 'merge'): Promise<number> {
+  const file = payload as Partial<ExportPayload> | null | undefined;
+  if (!file || file.format !== EXPORT_FORMAT || !Array.isArray(file.rows)) {
     throw new Error('Unrecognised file. Please choose an export from this extension.');
   }
   if (mode === 'replace') await clearAll();
@@ -311,16 +416,18 @@ export async function importAll(payload, mode = 'merge') {
   const store = t.objectStore(STORE_DAYS);
   let imported = 0;
 
-  for (const incoming of payload.rows) {
+  for (const incoming of file.rows as Partial<DayRow>[]) {
     // A row without its date and domain would be stored as garbage.
     if (!incoming?.id || typeof incoming.date !== 'string' || typeof incoming.domain !== 'string') continue;
     imported += 1;
-    const existing = mode === 'merge' ? await asPromise(store.get(incoming.id)) : null;
+    const existing = mode === 'merge'
+      ? await asPromise(store.get(incoming.id) as IDBRequest<DayRow | undefined>)
+      : null;
     if (!existing) {
       store.put(incoming);
       continue;
     }
-    const byHour = new Array(24).fill(0);
+    const byHour = new Array<number>(24).fill(0);
     for (let i = 0; i < 24; i++) {
       byHour[i] = (existing.byHour?.[i] || 0) + (incoming.byHour?.[i] || 0);
     }
@@ -338,6 +445,6 @@ export async function importAll(payload, mode = 'merge') {
   }
 
   await done;
-  if (payload.settings && mode === 'replace') await saveSettings(payload.settings);
+  if (file.settings && mode === 'replace') await saveSettings(file.settings);
   return imported;
 }

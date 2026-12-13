@@ -13,7 +13,7 @@ const t = async (name, fn) => {
 
 /* -------------------------------------------------------- state machine */
 
-const pomo = await import('../src/lib/pomodoro.js');
+const pomo = await import('../src/lib/pomodoro.ts');
 const cfg = pomo.pomodoroConfig({});
 
 await t('defaults are 25 / 5 / 15, long break every 4', async () => {
@@ -136,7 +136,7 @@ async function ringAlarm() {
   await fire('alarms.onAlarm', { name: 'dst-pomodoro' });
 }
 
-const db = await import('../src/lib/db.js');
+const db = await import('../src/lib/db.ts');
 await import('../src/background/index.js');
 await fire('runtime.onInstalled');
 await db.saveSettings({ pomoAutoStart: true }); // the rollover tests below exercise auto-start; it is off by default

@@ -2,9 +2,9 @@
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 
-const { parseUrl, isExcluded, toDomain } = await import('../src/lib/url.js');
-const { dateKey, lastNDates, formatDuration } = await import('../src/lib/time.js');
-const db = await import('../src/lib/db.js');
+const { parseUrl, isExcluded, toDomain } = await import('../src/lib/url.ts');
+const { dateKey, lastNDates, formatDuration } = await import('../src/lib/time.ts');
+const db = await import('../src/lib/db.ts');
 
 let pass = 0;
 const t = async (name, fn) => {

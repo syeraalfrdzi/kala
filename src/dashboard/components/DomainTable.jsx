@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { formatDuration } from '../../lib/time.js';
+import { formatDuration } from '../../lib/time.ts';
 import {
   UNCATEGORIZED, categoryList, categoryOf, cleanCategoryName, matchesSearch, totalsByCategory
-} from '../../lib/categories.js';
+} from '../../lib/categories.ts';
 import { useDialog } from '../../ui/Dialog.jsx';
 
 const NEW_CATEGORY = '__new__';

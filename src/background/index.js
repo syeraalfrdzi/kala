@@ -14,11 +14,11 @@
 import {
   getSettings, addTime, getTodaySeconds, pruneOlderThan, DEFAULT_SETTINGS,
   addPomodoroSession, getPomodoroDay, getBlockState, updateBlockState, saveSettings
-} from '../lib/db.js';
-import * as bsets from '../lib/blocksets.js';
-import * as pomo from '../lib/pomodoro.js';
-import { parseUrl, isExcluded, toDomain } from '../lib/url.js';
-import { dateKey, formatDuration } from '../lib/time.js';
+} from '../lib/db.ts';
+import * as bsets from '../lib/blocksets.ts';
+import * as pomo from '../lib/pomodoro.ts';
+import { parseUrl, isExcluded, toDomain } from '../lib/url.ts';
+import { dateKey, formatDuration } from '../lib/time.ts';
 
 const ALARM_FLUSH = 'dst-flush';
 const FLUSH_MINUTES = 1;
@@ -249,7 +249,7 @@ function notify(title, message) {
 // LeechBlock-style blocking. A set of sites is blocked inside its time
 // periods, once its allowance is used up, during a lockdown, or while a
 // pomodoro focus session runs. The decision is a pure function of the clock
-// and a little stored state (lib/blocksets.js), so the worker only has to ask
+// and a little stored state (lib/blocksets.ts), so the worker only has to ask
 // "what is blocked right now?" whenever something could have changed.
 
 async function blockContext() {

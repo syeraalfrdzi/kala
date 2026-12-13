@@ -1,12 +1,19 @@
 // Normalise a URL into { domain, path }, which is what gets stored.
 
+export interface ParsedUrl {
+  domain: string;
+  path: string;
+}
+
+export type Level = 'domain' | 'path';
+
 const SKIP_PROTOCOLS = new Set([
   'chrome:', 'chrome-extension:', 'edge:', 'about:', 'devtools:',
   'view-source:', 'moz-extension:', 'brave:', 'opera:', 'vivaldi:'
 ]);
 
 /** Lowercase domain with "www." stripped. */
-export function toDomain(hostname) {
+export function toDomain(hostname: string | null | undefined): string {
   return String(hostname || '').toLowerCase().replace(/^www\./, '');
 }
 
@@ -16,9 +23,9 @@ export function toDomain(hostname) {
  * Returns null for anything not worth tracking (browser-internal pages,
  * new tab, local files without a host).
  */
-export function parseUrl(rawUrl, pathDepth = 1) {
+export function parseUrl(rawUrl: string | null | undefined, pathDepth = 1): ParsedUrl | null {
   if (!rawUrl) return null;
-  let u;
+  let u: URL;
   try {
     u = new URL(rawUrl);
   } catch {
@@ -40,12 +47,12 @@ export function parseUrl(rawUrl, pathDepth = 1) {
 }
 
 /** Row key. Level 'domain' ignores the path. */
-export function makeKey(date, domain, path, level) {
+export function makeKey(date: string, domain: string, path: string, level: Level): string {
   return level === 'domain' ? `${date}|${domain}` : `${date}|${domain}${path}`;
 }
 
 /** Match a domain against the ignore list, subdomains included. */
-export function isExcluded(domain, excludes) {
+export function isExcluded(domain: string | null | undefined, excludes: readonly string[] | null | undefined): boolean {
   if (!domain || !excludes || !excludes.length) return false;
   const d = toDomain(domain);
   return excludes.some((raw) => {

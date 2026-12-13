@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   UNCATEGORIZED, categoryList, categoryOf, cleanCategoryName, matchesSearch, totalsByCategory
-} from '../src/lib/categories.js';
+} from '../src/lib/categories.ts';
 
 let pass = 0;
 const t = (name, fn) => {

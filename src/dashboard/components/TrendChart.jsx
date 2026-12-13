@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import Tooltip from './Tooltip.jsx';
-import { formatDuration, formatDateLabel } from '../../lib/time.js';
+import { formatDuration, formatDateLabel } from '../../lib/time.ts';
 import useWidth from './useWidth.js';
 
 /** Daily trend line with a crosshair. One series, so no legend. */

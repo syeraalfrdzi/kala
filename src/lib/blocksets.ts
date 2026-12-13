@@ -1,23 +1,68 @@
 // Block sets: named groups of sites that are blocked on a schedule, after a
 // time allowance, during a lockdown, or while a pomodoro focus session runs.
 // Pure functions only — no chrome APIs, no storage.
-//
-//   { id, name, enabled,
-//     sites: ['youtube.com', '+music.youtube.com'],   '+' marks an exception
-//     days: [1, 2, 3, 4, 5],                          Date#getDay() numbers
-//     periods: '0900-1200, 1300-1700',                blocked inside these
-//     limitMinutes: 30, limitPeriod: 'hour'|'day'|'week',
-//     limitWithinPeriods: false,   true: the allowance applies only inside
-//                                  the periods instead of blocking them
-//     blockDuringFocus: false,     also block while a pomodoro focus runs
-//     lockSettings: false }        no edits while the set is blocking
 
-import { toDomain } from './url.js';
+import { toDomain } from './url.ts';
 
-export const LIMIT_PERIODS = ['hour', 'day', 'week'];
+export type LimitPeriod = 'hour' | 'day' | 'week';
+
+export interface BlockSet {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** e.g. ['youtube.com', '+music.youtube.com']; '+' marks an exception. */
+  sites: string[];
+  /** Date#getDay() numbers. */
+  days: number[];
+  /** Blocked inside these, e.g. '0900-1200, 1300-1700'. */
+  periods: string;
+  limitMinutes: number;
+  limitPeriod: LimitPeriod;
+  /** true: the allowance applies only inside the periods instead of blocking them. */
+  limitWithinPeriods: boolean;
+  /** Also block while a pomodoro focus session runs. */
+  blockDuringFocus: boolean;
+  /** No edits while the set is blocking. */
+  lockSettings: boolean;
+}
+
+/** Time used in the current allowance window. */
+export interface UsageEntry {
+  start: number;
+  seconds: number;
+}
+
+export type BlockReason = 'site' | 'lockdown' | 'focus' | 'period' | 'limit';
+
+export interface Evaluation {
+  blocked: boolean;
+  reason: BlockReason | null;
+  until: number;
+}
+
+export interface EvaluateContext {
+  now?: number;
+  /** Seconds spent in the current allowance window. */
+  used?: number;
+  lockdownUntil?: number;
+  /** When the running pomodoro focus session ends (0 when none is running). */
+  focusUntil?: number;
+}
+
+export interface PeriodParse {
+  ok: boolean;
+  ranges: [number, number][];
+  normalized: string;
+  error?: string;
+}
+
+/** { domain: untilTimestamp } */
+export type SiteBlocks = Record<string, number>;
+
+export const LIMIT_PERIODS: LimitPeriod[] = ['hour', 'day', 'week'];
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
-export function newBlockSet(name = 'New block set') {
+export function newBlockSet(name = 'New block set'): BlockSet {
   return {
     id: `bs_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name,
@@ -36,15 +81,15 @@ export function newBlockSet(name = 'New block set') {
 /* ------------------------------------------------------------------ sites */
 
 /** Turn free-form text (one site per line, or comma separated) into a list. */
-export function parseSites(text) {
-  const out = [];
+export function parseSites(text: string | null | undefined): string[] {
+  const out: string[] = [];
   for (const raw of String(text || '').split(/[\s,]+/)) {
     let entry = raw.trim().toLowerCase();
     if (!entry) continue;
     const exception = entry.startsWith('+');
     if (exception) entry = entry.slice(1);
     if (entry !== '*') {
-      entry = entry.replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0].replace(/^\*\./, '');
+      entry = (entry.replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0] ?? '').replace(/^\*\./, '');
       entry = toDomain(entry);
     }
     if (!entry) continue;
@@ -54,11 +99,11 @@ export function parseSites(text) {
   return out;
 }
 
-const hostMatches = (domain, entry) =>
+const hostMatches = (domain: string, entry: string): boolean =>
   entry === '*' || domain === entry || domain.endsWith('.' + entry);
 
 /** Is this domain covered by the list? Exceptions ('+') always win. */
-export function matchSite(domain, sites) {
+export function matchSite(domain: string | null | undefined, sites: readonly string[] | null | undefined): boolean {
   const d = toDomain(domain);
   if (!d || !Array.isArray(sites)) return false;
   let hit = false;
@@ -74,15 +119,12 @@ export function matchSite(domain, sites) {
 
 /* ---------------------------------------------------------------- periods */
 
-const pad = (n) => String(n).padStart(2, '0');
-const hhmm = (min) => `${pad(Math.floor(min / 60))}${pad(min % 60)}`;
+const pad = (n: number) => String(n).padStart(2, '0');
+const hhmm = (min: number) => `${pad(Math.floor(min / 60))}${pad(min % 60)}`;
 
-/**
- * Parse "0900-1700, 19:00-21:30" into minute ranges.
- * @returns {{ ok: boolean, ranges: number[][], normalized: string, error?: string }}
- */
-export function parsePeriods(text) {
-  const ranges = [];
+/** Parse "0900-1700, 19:00-21:30" into minute ranges. */
+export function parsePeriods(text: string | null | undefined): PeriodParse {
+  const ranges: [number, number][] = [];
   const parts = String(text || '').split(',').map((p) => p.trim()).filter(Boolean);
   for (const part of parts) {
     const m = /^(\d{1,2}):?(\d{2})\s*-\s*(\d{1,2}):?(\d{2})$/.exec(part);
@@ -104,19 +146,19 @@ export function parsePeriods(text) {
   return { ok: true, ranges, normalized: ranges.map(([a, b]) => `${hhmm(a)}-${hhmm(b)}`).join(', ') };
 }
 
-const minuteOfDay = (ts) => {
+const minuteOfDay = (ts: number) => {
   const d = new Date(ts);
   return d.getHours() * 60 + d.getMinutes();
 };
 
-const startOfDay = (ts) => {
+const startOfDay = (ts: number) => {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 };
 
 /** The period containing `now`, as [startTs, endTs], or null. */
-function currentPeriod(set, now) {
+function currentPeriod(set: BlockSet, now: number): [number, number] | null {
   const { ranges } = parsePeriods(set.periods);
   const minute = minuteOfDay(now);
   const hit = ranges.find(([a, b]) => minute >= a && minute < b);
@@ -125,15 +167,15 @@ function currentPeriod(set, now) {
   return [day + hit[0] * 60000, day + hit[1] * 60000];
 }
 
-const hasPeriods = (set) => parsePeriods(set.periods).ranges.length > 0;
+const hasPeriods = (set: BlockSet) => parsePeriods(set.periods).ranges.length > 0;
 
-const dayActive = (set, now) =>
+const dayActive = (set: BlockSet, now: number) =>
   !Array.isArray(set.days) || set.days.includes(new Date(now).getDay());
 
 /* ------------------------------------------------------------- allowances */
 
 /** Start of the hour / day / week (Monday) that contains `now`. */
-export function limitWindowStart(now, limitPeriod) {
+export function limitWindowStart(now: number, limitPeriod: LimitPeriod): number {
   const d = new Date(now);
   if (limitPeriod === 'hour') {
     d.setMinutes(0, 0, 0);
@@ -144,7 +186,7 @@ export function limitWindowStart(now, limitPeriod) {
   return d.getTime();
 }
 
-export function limitWindowEnd(now, limitPeriod) {
+export function limitWindowEnd(now: number, limitPeriod: LimitPeriod): number {
   const d = new Date(limitWindowStart(now, limitPeriod));
   if (limitPeriod === 'hour') d.setHours(d.getHours() + 1);
   else d.setDate(d.getDate() + (limitPeriod === 'week' ? 7 : 1));
@@ -152,19 +194,19 @@ export function limitWindowEnd(now, limitPeriod) {
 }
 
 /** Seconds used in the allowance window that contains `now`. */
-export function usedSeconds(entry, set, now) {
+export function usedSeconds(entry: UsageEntry | null | undefined, set: BlockSet, now: number): number {
   if (!entry || entry.start !== limitWindowStart(now, set.limitPeriod)) return 0;
   return entry.seconds || 0;
 }
 
 /** Add browsing time to a set's usage entry, starting fresh in a new window. */
-export function addUsage(entry, set, seconds, now) {
+export function addUsage(entry: UsageEntry | null | undefined, set: BlockSet, seconds: number, now: number): UsageEntry {
   const start = limitWindowStart(now, set.limitPeriod);
   return { start, seconds: usedSeconds(entry, set, now) + seconds };
 }
 
 /** Does time spent right now count against this set's allowance? */
-export function countsTowardLimit(set, now) {
+export function countsTowardLimit(set: BlockSet, now: number): boolean {
   if (!set.enabled || !(set.limitMinutes > 0) || !dayActive(set, now)) return false;
   if (set.limitWithinPeriods && hasPeriods(set)) return !!currentPeriod(set, now);
   return true;
@@ -172,17 +214,12 @@ export function countsTowardLimit(set, now) {
 
 /* ------------------------------------------------------------- evaluation */
 
-/**
- * Is the set blocking right now, and why?
- *
- * @param {object} set
- * @param {{ now?: number, used?: number, lockdownUntil?: number, focusUntil?: number }} ctx
- *   `used` is seconds spent in the current allowance window; `focusUntil` is
- *   when the running pomodoro focus session ends (0 when none is running).
- * @returns {{ blocked: boolean, reason: string|null, until: number }}
- */
-export function evaluate(set, { now = Date.now(), used = 0, lockdownUntil = 0, focusUntil = 0 } = {}) {
-  const free = { blocked: false, reason: null, until: 0 };
+/** Is the set blocking right now, and why? */
+export function evaluate(
+  set: BlockSet,
+  { now = Date.now(), used = 0, lockdownUntil = 0, focusUntil = 0 }: EvaluateContext = {}
+): Evaluation {
+  const free: Evaluation = { blocked: false, reason: null, until: 0 };
 
   // A lockdown is a promise already made: it holds even if the set is later
   // disabled or today is not one of its days.
@@ -209,7 +246,7 @@ export function evaluate(set, { now = Date.now(), used = 0, lockdownUntil = 0, f
 }
 
 /** Seconds of allowance left, or null when the set has no allowance. */
-export function remainingAllowance(set, used) {
+export function remainingAllowance(set: BlockSet, used: number): number | null {
   if (!(set.limitMinutes > 0)) return null;
   return Math.max(0, set.limitMinutes * 60 - used);
 }
@@ -221,12 +258,15 @@ export const QUICK_SET_ID = 'quick-block';
 
 /**
  * A timed block on one site, made from the right-click menu.
- * `siteBlocks` is { domain: untilTimestamp }; subdomains are covered.
- * @returns {{ domain: string, until: number } | null}
+ * Subdomains are covered.
  */
-export function siteBlockFor(domain, siteBlocks, now = Date.now()) {
+export function siteBlockFor(
+  domain: string,
+  siteBlocks: SiteBlocks | null | undefined,
+  now = Date.now()
+): { domain: string; until: number } | null {
   const d = toDomain(domain);
-  let best = null;
+  let best: { domain: string; until: number } | null = null;
   for (const [site, until] of Object.entries(siteBlocks || {})) {
     if (until > now && hostMatches(d, site) && (!best || until > best.until)) best = { domain: site, until };
   }
@@ -234,19 +274,19 @@ export function siteBlockFor(domain, siteBlocks, now = Date.now()) {
 }
 
 /** Drop the blocks that have run out. */
-export function activeSiteBlocks(siteBlocks, now = Date.now()) {
+export function activeSiteBlocks(siteBlocks: SiteBlocks | null | undefined, now = Date.now()): SiteBlocks {
   return Object.fromEntries(Object.entries(siteBlocks || {}).filter(([, until]) => until > now));
 }
 
 /** Add a site to the always-blocked set, creating that set the first time. */
-export function addToQuickSet(blockSets, domain) {
+export function addToQuickSet(blockSets: readonly BlockSet[] | null | undefined, domain: string): BlockSet[] {
   const sets = [...(blockSets || [])];
   const index = sets.findIndex((set) => set.id === QUICK_SET_ID);
   if (index === -1) {
     sets.push({ ...newBlockSet('Blocked sites'), id: QUICK_SET_ID, periods: '0000-2400', sites: [domain] });
     return sets;
   }
-  const set = sets[index];
+  const set = sets[index]!;
   // An exception for this exact site would defeat the point; drop it.
   const sites = set.sites.filter((entry) => entry !== `+${domain}`);
   if (!matchSite(domain, sites)) sites.push(domain);
@@ -254,7 +294,7 @@ export function addToQuickSet(blockSets, domain) {
   return sets;
 }
 
-export const REASON_TEXT = {
+export const REASON_TEXT: Record<BlockReason, string> = {
   site: 'Blocked from the right-click menu',
   lockdown: 'Lockdown',
   focus: 'Pomodoro focus session',

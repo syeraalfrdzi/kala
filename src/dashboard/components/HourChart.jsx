@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Tooltip from './Tooltip.jsx';
-import { formatDuration, formatHour } from '../../lib/time.js';
+import { formatDuration, formatHour } from '../../lib/time.ts';
 import useWidth from './useWidth.js';
 
 /** The 24-hour distribution: when the time actually goes. */

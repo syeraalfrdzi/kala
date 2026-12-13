@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.js';
-import { formatDuration } from '../../lib/time.js';
+import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.ts';
+import { formatDuration } from '../../lib/time.ts';
 import { useDialog } from '../../ui/Dialog.jsx';
 
 function download(filename, text, type = 'application/json') {

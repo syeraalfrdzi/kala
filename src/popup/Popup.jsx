@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { getByDateRange, getSettings, saveSettings } from '../lib/db.js';
-import { dateKey, formatDuration } from '../lib/time.js';
+import { getByDateRange, getSettings, saveSettings } from '../lib/db.ts';
+import { dateKey, formatDuration } from '../lib/time.ts';
 import Pomodoro from './Pomodoro.jsx';
 
 const msg = (payload) =>

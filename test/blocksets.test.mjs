@@ -13,7 +13,7 @@ const t = async (name, fn) => {
 
 /* ------------------------------------------------------------- pure rules */
 
-const bs = await import('../src/lib/blocksets.js');
+const bs = await import('../src/lib/blocksets.ts');
 const at = (h, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
 const base = (over = {}) => ({ ...bs.newBlockSet('Test'), sites: ['youtube.com'], ...over });
 
@@ -175,7 +175,7 @@ async function visit(tab, url) {
   await fire('tabs.onUpdated', tab.id, { url }, tab);
 }
 
-const db = await import('../src/lib/db.js');
+const db = await import('../src/lib/db.ts');
 const work = base({ id: 'work', name: 'Work hours', sites: ['reddit.com', '+old.reddit.com'], periods: '0900-1700' });
 const video = base({ id: 'video', name: 'Video', sites: ['youtube.com'], limitMinutes: 5, limitPeriod: 'hour' });
 const focus = base({ id: 'focus', name: 'Focus', sites: ['news.example'], blockDuringFocus: true });

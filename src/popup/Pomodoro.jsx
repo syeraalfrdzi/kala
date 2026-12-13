@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   PHASE_LABEL, formatClock, isDue, isRunning, phaseMs, remainingMs
-} from '../lib/pomodoro.js';
-import { saveSettings } from '../lib/db.js';
+} from '../lib/pomodoro.ts';
+import { saveSettings } from '../lib/db.ts';
 import MinutesInput from '../ui/MinutesInput.jsx';
 
 /**
