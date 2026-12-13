@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Per-domain screen time tracker for Chromium browsers. Accurate, local, no account.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "bun --bun vite build && bun --bun vite build -c vite.config.sw.js && bun --bun vite build -c vite.config.content.js",
