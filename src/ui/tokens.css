@@ -1,0 +1,155 @@
+/* Design tokens: the Butter theme from Astryx (astryx.atmeta.com/themes),
+   light mode only. The --color-*, --radius-* and --shadow-* names and values
+   are Butter's own; the short aliases below them are what the rest of the
+   stylesheets use. The Outfit typeface is bundled, so nothing is fetched. */
+
+@import '@fontsource-variable/outfit';
+
+:root {
+  color-scheme: light;
+
+  /* Butter, light */
+  --color-accent: #225bff;
+  --color-accent-muted: #225bff33;
+  --color-on-accent: #ffffff;
+  --color-neutral: #1d1c110f;
+  --color-overlay-hover: #1d1c110d;
+  --color-overlay-pressed: #1d1c111a;
+
+  --color-background-body: #fdfbe4;
+  --color-background-surface: #ffffff;
+  --color-background-muted: #f3f2e2;
+
+  --color-text-primary: #1d1c11;
+  --color-text-secondary: #605f52;
+  --color-text-disabled: #adac9e;
+
+  --color-border: #e5e3d4;
+  --color-border-emphasized: #c7c4b2;
+  --color-border-control: #89877a;
+
+  --color-success: #004a05;
+  --color-background-green: #caeec8;
+  --color-warning: #514700;
+  --color-background-yellow: #f0df72;
+  --color-text-yellow: #443c00;
+  --color-error: #821b00;
+  --color-background-red: #ffd9cf;
+  --color-text-red: #6f1400;
+  --color-background-blue: #dbe1ff;
+  --color-text-blue: #203a6c;
+
+  --radius-inner: 6px;
+  --radius-element: 8px;
+  --radius-container: 12px;
+  --radius-card: 16px;
+  --shadow-low: 0 2px 4px #1d1c110d, 0 4px 8px #1d1c111a;
+  --duration-fast: 125ms;
+
+  /* Aliases used across the popup and dashboard */
+  --surface-0: var(--color-background-body);
+  --surface-1: var(--color-background-surface);
+  --surface-2: var(--color-background-muted);
+  --border:    var(--color-border);
+  --border-strong: var(--color-border-emphasized);
+
+  --text-primary:   var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-tertiary:  var(--color-text-secondary);
+
+  --series-1: var(--color-accent);
+
+  --good:     var(--color-success);
+  --warning:  var(--color-warning);
+  --critical: var(--color-error);
+
+  --radius: var(--radius-card);
+  --radius-sm: var(--radius-element);
+  --shadow: var(--shadow-low);
+
+  --font: "Outfit Variable", Outfit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Monaco, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--surface-0);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-element);
+  border: 1.5px solid transparent;
+  background: var(--color-neutral);
+  color: var(--text-primary);
+  padding: 5px 12px;
+  transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+button:hover:not(:disabled) { background: var(--color-overlay-pressed); }
+button:disabled { color: var(--color-text-disabled); cursor: not-allowed; }
+button.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+button.primary:hover:not(:disabled) { background: var(--color-accent); filter: brightness(.92); }
+button.primary:disabled { opacity: .5; color: var(--color-on-accent); }
+button.danger { background: var(--color-background-red); color: var(--color-text-red); }
+button.danger:hover:not(:disabled) { background: var(--color-background-red); filter: brightness(.96); }
+button.ghost { background: transparent; padding: 4px 8px; }
+button.ghost:hover:not(:disabled) { background: var(--color-overlay-hover); }
+
+input, select {
+  font: inherit;
+  padding: 5px 9px;
+  border-radius: var(--radius-element);
+  border: 1px solid var(--color-border-control);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+input[type="checkbox"] { accent-color: var(--color-accent); }
+input:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+button.danger.solid { background: var(--color-error); color: #ffece7; }
+button.danger.solid:hover:not(:disabled) { background: var(--color-error); filter: brightness(1.15); }
+
+/* The app dialog (ui/Dialog.jsx). */
+dialog.dialog {
+  border: 0; padding: 0; background: transparent; color: inherit;
+  max-width: min(440px, calc(100vw - 32px)); width: 100%;
+}
+dialog.dialog::backdrop { background: #1d1c1180; }
+.dialog-panel {
+  background: var(--color-background-surface); border-radius: var(--radius-card);
+  box-shadow: 0 4px 6px #1d1c111a, 0 12px 24px #1d1c1126;
+  padding: 22px 24px 20px;
+}
+.dialog-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.dialog-body { color: var(--text-secondary); font-size: 14px; overflow-wrap: anywhere; }
+.dialog-body p { margin: 0 0 8px; }
+.dialog-body b { color: var(--text-primary); font-weight: 600; }
+.dialog-field { display: grid; gap: 4px; margin-top: 14px; font-size: 13px; font-weight: 500; }
+.dialog-field input { font-weight: 400; padding: 7px 10px; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.dialog-actions button { padding: 7px 14px; }
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.muted { color: var(--text-secondary); }
+.tiny  { font-size: 12px; }
+.mono  { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.row   { display: flex; align-items: center; gap: 8px; }
+.spread{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }
