@@ -47,8 +47,19 @@ Each feature is explained in more detail below.
 
 ## Getting started
 
-Kala is not on the Chrome Web Store yet. You build it from source and load it
-into the browser as an unpacked extension. It takes about a minute.
+Kala is not on the Chrome Web Store yet. You load it into the browser as an
+unpacked extension. It takes about a minute.
+
+### Quick install from a release
+
+1. Download `kala-vX.Y.Z.zip` from the
+   [latest release](https://github.com/syeraalfrdzi/kala/releases/latest).
+2. Unzip it into a folder you will keep. The browser loads the extension from
+   that folder every time.
+3. Follow [step 4](#4-load-it-into-the-browser) below and pick the unzipped
+   folder instead of `dist/`.
+
+To build from source instead, follow the steps below.
 
 ### Requirements
 
@@ -283,6 +294,26 @@ Five suites, 76 checks, no browser required:
   right-click menu.
 - `categories.test.mjs` — built-in and user categories, subdomain
   inheritance, and search matching.
+
+## Releasing
+
+Versions follow [Semantic Versioning](https://semver.org). A release is
+created by pushing a tag of the form `vX.Y.Z`:
+
+1. Bump `version` to the same value in both `package.json` and
+   `public/manifest.json`, then merge that change into `main`.
+2. Tag the merge commit on `main` and push the tag:
+
+   ```bash
+   git checkout main && git pull
+   git tag -a v1.0.0 -m "Kala v1.0.0"
+   git push origin v1.0.0
+   ```
+
+The [release workflow](.github/workflows/release.yml) then checks that the
+tag matches both version fields, runs the tests, builds the extension, and
+publishes a GitHub Release with `kala-vX.Y.Z.zip` and generated release notes.
+If the versions do not match, the workflow fails and no release is created.
 
 ## Not included
 
