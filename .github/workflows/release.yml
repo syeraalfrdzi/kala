@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Check tag matches package.json and manifest.json versions
+        run: |
+          pkg=$(bun -e 'console.log(require("./package.json").version)')
+          man=$(bun -e 'console.log(require("./public/manifest.json").version)')
+          echo "tag=$TAG package.json=$pkg manifest.json=$man"
+          if [ "$TAG" != "v$pkg" ] || [ "$TAG" != "v$man" ]; then
+            echo "::error::Tag $TAG does not match package.json ($pkg) and manifest.json ($man)"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        run: bun run test
+
+      - name: Build
+        run: bun run build
+
+      - name: Package extension
+        run: cd dist && zip -r "../kala-$TAG.zip" .
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "kala-$TAG.zip" \
+            --verify-tag \
+            --title "Kala $TAG" \
+            --generate-notes

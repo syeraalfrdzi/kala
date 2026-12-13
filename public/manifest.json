@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Kala",
+  "version": "1.0.0",
+  "description": "An accurate per-domain time tracker: counts video you are actually watching, records how many times you visit, and keeps every byte on your device.",
+  "minimum_chrome_version": "110",
+  "permissions": [
+    "tabs",
+    "storage",
+    "idle",
+    "alarms",
+    "notifications",
+    "contextMenus",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Kala",
+    "default_icon": {
+      "16": "icons/hourglass-16.png",
+      "32": "icons/hourglass-32.png",
+      "48": "icons/hourglass-48.png",
+      "128": "icons/hourglass-128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "options_page": "dashboard.html",
+  "icons": {
+    "16": "icons/hourglass-16.png",
+    "32": "icons/hourglass-32.png",
+    "48": "icons/hourglass-48.png",
+    "128": "icons/hourglass-128.png"
+  }
+}

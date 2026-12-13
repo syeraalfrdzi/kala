@@ -1,0 +1,26 @@
+{
+  "name": "kala",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Per-domain screen time tracker for Chromium browsers. Accurate, local, no account.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "bun --bun vite build && bun --bun vite build -c vite.config.sw.js && bun --bun vite build -c vite.config.content.js",
+    "dev": "bun --bun vite build --watch",
+    "icons": "bun scripts/build-icons.mjs",
+    "test": "bun test/engine.test.mjs && bun test/limits.test.mjs && bun test/pomodoro.test.mjs && bun test/blocksets.test.mjs && bun test/categories.test.mjs"
+  },
+  "packageManager": "bun@1.4.5",
+  "dependencies": {
+    "@fontsource-variable/outfit": "^5.3.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "fake-indexeddb": "^6.2.9",
+    "vite": "^5.4.11"
+  }
+}
