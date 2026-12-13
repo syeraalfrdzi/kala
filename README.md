@@ -3,6 +3,48 @@
 A Chromium extension that tracks how long you spend on each domain.
 Built to close the gaps people complain about repeatedly in similar trackers.
 
+[![CI](https://github.com/syeraalfrdzi/kala/actions/workflows/ci.yml/badge.svg)](https://github.com/syeraalfrdzi/kala/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Features
+
+**Tracking**
+
+- **Time per domain and per page path**: the path depth is adjustable.
+- **Visit counts**: shows how many times a day you open each site, not just the total time.
+- **Video-aware**: video or audio playing with sound keeps counting even while
+  you sit still. Muted background videos do not count.
+- **Honest idle detection**: the clock stops when the window loses focus, the
+  screen locks, or you are idle past a threshold you choose.
+
+**Insights**
+
+- **Live popup**: a timer for the current site and today's top five sites.
+- **Dashboard**: daily trend and hour-of-day charts, plus top domains for
+  Today, 7 days, 30 days or All time.
+- **Sites tab**: search, built-in and custom categories with time per
+  category, and paging.
+
+**Staying in control**
+
+- **Daily limits per site**: an early warning, a block page, and a 5 minute
+  snooze.
+- **Block sets**: block groups of sites on a schedule, after a time allowance,
+  during a lockdown, or during Pomodoro focus.
+- **Right-click menu**: block the current site, or set a daily limit for it,
+  in two clicks.
+- **Pomodoro timer**: adjustable focus and break lengths, optional auto-start,
+  and a count of today's completed sessions.
+
+**Your data**
+
+- **100% local**: no account, no server, no telemetry, no network requests.
+- **Export and import**: JSON backup and restore, plus CSV export.
+- **Cleanup**: delete history per domain, ignore domains, prune old data
+  automatically, or wipe everything.
+
+Each feature is explained in more detail below.
+
 ## Why another time tracker
 
 The four complaints that come up most often in reviews of popular trackers,
@@ -203,3 +245,7 @@ Five suites, 76 checks, no browser required:
 - Cross-device sync (deliberate: it needs a server, which would cost the
   privacy claim)
 - Tracking desktop applications outside the browser
+
+## License
+
+[MIT](LICENSE) © 2026 SYERA AL-FARIDZI
