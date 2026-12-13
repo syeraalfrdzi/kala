@@ -45,6 +45,68 @@ Built to close the gaps people complain about repeatedly in similar trackers.
 
 Each feature is explained in more detail below.
 
+## Getting started
+
+Kala is not on the Chrome Web Store yet. You build it from source and load it
+into the browser as an unpacked extension. It takes about a minute.
+
+### Requirements
+
+- [Git](https://git-scm.com)
+- [Bun](https://bun.com) 1.4 or later
+- A Chromium browser (version 110 or later): Chrome, Edge, Brave, Opera,
+  Vivaldi or Arc
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/syeraalfrdzi/kala.git
+cd kala
+```
+
+### 2. Install dependencies
+
+```bash
+bun install
+```
+
+### 3. Build the extension
+
+```bash
+bun run build
+```
+
+This writes the ready-to-load extension into the **`dist/`** folder.
+
+### 4. Load it into the browser
+
+1. Open the extensions page:
+   - Chrome: `chrome://extensions`
+   - Edge: `edge://extensions`
+   - Brave: `brave://extensions`
+2. Turn on **Developer mode** (top right in Chrome and Brave, left sidebar
+   in Edge).
+3. Click **Load unpacked**.
+4. Pick the **`dist/`** folder, not the project root.
+5. Optional: pin Kala from the puzzle-piece menu so the popup is one
+   click away.
+
+Kala starts tracking right away. Open the popup to see the live timer, or
+right-click the toolbar icon and choose **Options** to open the dashboard.
+
+### Updating
+
+```bash
+git pull
+bun install
+bun run build
+```
+
+Then click the reload button on the Kala card in the extensions page. Your
+data is kept, because it lives in the browser and not in `dist/`. Keep the
+project in the same folder: an unpacked extension's identity comes from its
+path, so loading it from another folder starts with empty data.
+
 ## Why another time tracker
 
 The four complaints that come up most often in reviews of popular trackers,
@@ -118,24 +180,6 @@ site you are on:
   set called "Blocked sites", which you can edit like any other.
 - **Set a daily limit for this site** — 15 minutes to 2 hours a day,
   "Custom…" (opens the Sites tab on that site), or remove the limit.
-
-## Installing (developer mode)
-
-Requires [Bun](https://bun.com) 1.4 or later.
-
-```bash
-bun install
-bun run build
-```
-
-Then in Chrome/Edge/Brave:
-
-1. Open `chrome://extensions`
-2. Turn on **Developer mode** in the top right
-3. Click **Load unpacked** and pick the **`dist/`** folder (not the project root)
-
-After re-running `bun run build`, hit the reload button on the extension card
-in `chrome://extensions`.
 
 ## How it works
 
