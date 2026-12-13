@@ -9,6 +9,8 @@
     "build": "bun --bun vite build && bun --bun vite build -c vite.config.sw.ts && bun --bun vite build -c vite.config.content.ts",
     "dev": "bun --bun vite build --watch",
     "icons": "bun scripts/build-icons.mjs",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "bun test/engine.test.ts && bun test/limits.test.ts && bun test/pomodoro.test.ts && bun test/blocksets.test.ts && bun test/categories.test.ts"
   },
