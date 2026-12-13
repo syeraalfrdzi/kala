@@ -60,7 +60,9 @@ page.
    and so on.
 
 3. Follow the style of the surrounding code: strict TypeScript, ES modules
-   and functional React components. Avoid `any`, and reuse the shared types
+   and functional React components. Formatting is handled by Bun's built-in
+   formatter (`bun run format`, configured in `bunfig.toml`), so do not format
+   by hand or add another formatter. Avoid `any`, and reuse the shared types
    in `src/lib/` (for example `Settings`, `DayRow`, `BlockSet`, and the
    worker messages in `src/lib/messages.ts`) instead of redefining them. For colors, spacing and radii, prefer the design tokens in
    `src/ui/tokens.css` over new hard-coded values.
@@ -69,6 +71,7 @@ page.
 
    ```bash
    bun install --frozen-lockfile
+   bun run format:check
    bun run typecheck
    bun run test
    bun run build
@@ -111,7 +114,7 @@ fix(background): stop the clock when the screen locks
 - Give the pull request a Conventional Commit style title, explain **what**
   changed and **why**, and list how you tested it.
 - Include a screenshot for UI changes.
-- CI runs install, type check, tests and build on every pull request. It must be green
+- CI runs install, format check, type check, tests and build on every pull request. It must be green
   before the pull request is merged.
 - If you change the dependencies, commit the updated `bun.lock`.
 
