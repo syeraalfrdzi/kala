@@ -295,25 +295,11 @@ Five suites, 76 checks, no browser required:
 - `categories.test.mjs` — built-in and user categories, subdomain
   inheritance, and search matching.
 
-## Releasing
+## Contributing
 
-Versions follow [Semantic Versioning](https://semver.org). A release is
-created by pushing a tag of the form `vX.Y.Z`:
-
-1. Bump `version` to the same value in both `package.json` and
-   `public/manifest.json`, then merge that change into `main`.
-2. Tag the merge commit on `main` and push the tag:
-
-   ```bash
-   git checkout main && git pull
-   git tag -a v1.0.0 -m "Kala v1.0.0"
-   git push origin v1.0.0
-   ```
-
-The [release workflow](.github/workflows/release.yml) then checks that the
-tag matches both version fields, runs the tests, builds the extension, and
-publishes a GitHub Release with `kala-vX.Y.Z.zip` and generated release notes.
-If the versions do not match, the workflow fails and no release is created.
+Bug reports, ideas and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, commit
+conventions, the pull request checklist and how releases are made.
 
 ## Not included
 
