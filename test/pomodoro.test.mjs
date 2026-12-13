@@ -137,7 +137,7 @@ async function ringAlarm() {
 }
 
 const db = await import('../src/lib/db.ts');
-await import('../src/background/index.js');
+await import('../src/background/index.ts');
 await fire('runtime.onInstalled');
 await db.saveSettings({ pomoAutoStart: true }); // the rollover tests below exercise auto-start; it is off by default
 

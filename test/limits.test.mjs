@@ -83,7 +83,7 @@ const sendMessage = (msg, sender = {}) =>
 
 const db = await import('../src/lib/db.ts');
 await db.saveSettings({ limits: { 'youtube.com': 10 }, warnAtPercent: 80, blockOnLimit: true });
-await import('../src/background/index.js');
+await import('../src/background/index.ts');
 await fire('runtime.onInstalled');
 
 let pass = 0;

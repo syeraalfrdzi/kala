@@ -15,10 +15,16 @@ import {
   getSettings, addTime, getTodaySeconds, pruneOlderThan, DEFAULT_SETTINGS,
   addPomodoroSession, getPomodoroDay, getBlockState, updateBlockState, saveSettings
 } from '../lib/db.ts';
+import type { BlockState, Settings } from '../lib/db.ts';
 import * as bsets from '../lib/blocksets.ts';
+import type { BlockSet, Evaluation } from '../lib/blocksets.ts';
 import * as pomo from '../lib/pomodoro.ts';
+import type { PomodoroState } from '../lib/pomodoro.ts';
 import { parseUrl, isExcluded, toDomain } from '../lib/url.ts';
 import { dateKey, formatDuration } from '../lib/time.ts';
+import type {
+  BlockStatus, PomodoroAction, PomodoroSnapshot, Tracking, WorkerRequest
+} from '../lib/messages.ts';
 
 const ALARM_FLUSH = 'dst-flush';
 const FLUSH_MINUTES = 1;
@@ -30,12 +36,30 @@ const MEDIA_TTL_MS = 30 * 1000;
 
 /* ------------------------------------------------------------------ state */
 
+/** Everything the worker keeps in chrome.storage.session. */
+interface SessionStore {
+  tracking: Tracking | null;
+  idleState: `${chrome.idle.IdleState}`;
+  windowFocused: boolean;
+  /** { [tabId]: last heartbeat timestamp } */
+  media: Record<string, number>;
+  /** { [domain]: snoozed until } */
+  snooze: Record<string, number>;
+  /** Notifications already shown, keyed by date and domain. */
+  warned: Record<string, boolean>;
+  pomodoro: PomodoroState;
+  lastPrune: string;
+}
+
 const S = {
-  get: async (keys) => chrome.storage.session.get(keys),
-  set: async (obj) => chrome.storage.session.set(obj)
+  get: async <K extends keyof SessionStore>(keys: K[]) =>
+    (await chrome.storage.session.get(keys)) as Partial<Pick<SessionStore, K>>,
+  set: async (obj: Partial<SessionStore>) => chrome.storage.session.set(obj)
 };
 
-async function getState() {
+type WorkerState = Omit<SessionStore, 'pomodoro' | 'lastPrune'>;
+
+async function getState(): Promise<WorkerState> {
   const r = await S.get(['tracking', 'idleState', 'windowFocused', 'media', 'snooze', 'warned']);
   return {
     tracking: r.tracking || null,
@@ -54,8 +78,8 @@ async function getState() {
  * losing it with the worker is harmless.
  */
 function serialQueue() {
-  let tail = Promise.resolve();
-  return (task) => {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
     const run = tail.then(task, task);
     tail = run.catch(() => {});
     return run;
@@ -70,7 +94,13 @@ const pomodoroQueue = serialQueue();
  * Close the slice currently in progress and persist it.
  * Only call while holding trackingQueue (from syncLocked).
  */
-async function commit(now) {
+interface Committed {
+  domain: string;
+  domainSeconds: number;
+  settings: Settings;
+}
+
+async function commit(now: number): Promise<Committed | null> {
   const { tracking } = await getState();
   if (!tracking) return null;
 
@@ -101,14 +131,14 @@ async function commit(now) {
  * so a slice is never committed twice; redirecting tabs happens after the
  * queue is released, because a redirect fires events that sync again.
  */
-async function sync(now) {
+async function sync(now?: number): Promise<void> {
   const committed = await trackingQueue(() => syncLocked(now ?? Date.now()));
   if (!committed) return;
   await enforceLimit(committed.domain, committed.domainSeconds, committed.settings);
   await enforceBlockSets(now ?? Date.now());
 }
 
-async function syncLocked(now) {
+async function syncLocked(now: number): Promise<Committed | null> {
   const committed = await commit(now);
 
   const settings = await getSettings();
@@ -136,12 +166,16 @@ async function syncLocked(now) {
 }
 
 /** What deserves counting right now? null means the clock stops. */
-async function resolveTarget(settings, state, now) {
+async function resolveTarget(
+  settings: Settings,
+  state: WorkerState,
+  now: number
+): Promise<{ domain: string; path: string; tabId: number | undefined } | null> {
   // A locked screen always stops the clock, whatever is playing.
   if (state.idleState === 'locked') return null;
   if (!state.windowFocused) return null;
 
-  let tab;
+  let tab: chrome.tabs.Tab | undefined;
   try {
     [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   } catch {
@@ -166,7 +200,7 @@ async function resolveTarget(settings, state, now) {
   return { domain: parsed.domain, path: settings.pathDepth > 0 ? parsed.path : '', tabId: tab.id };
 }
 
-async function updateBadge(seconds) {
+async function updateBadge(seconds: number): Promise<void> {
   const minutes = Math.floor((seconds || 0) / 60);
   const text = minutes >= 60 ? `${Math.floor(minutes / 60)}h` : minutes > 0 ? String(minutes) : '';
   try {
@@ -177,7 +211,7 @@ async function updateBadge(seconds) {
 
 /* ------------------------------------------------------ limits & blocking */
 
-async function enforceLimit(domain, secondsToday, settings) {
+async function enforceLimit(domain: string, secondsToday: number, settings: Settings): Promise<void> {
   const limitMinutes = settings.limits?.[domain];
   if (!limitMinutes) return;
 
@@ -211,8 +245,8 @@ async function enforceLimit(domain, secondsToday, settings) {
   }
 }
 
-async function blockTabsFor(domain, usedMinutes, limitMinutes) {
-  let tabs = [];
+async function blockTabsFor(domain: string, usedMinutes: number, limitMinutes: number): Promise<void> {
+  let tabs: chrome.tabs.Tab[] = [];
   try {
     tabs = await chrome.tabs.query({ url: [`*://${domain}/*`, `*://*.${domain}/*`] });
   } catch { return; }
@@ -232,7 +266,7 @@ async function blockTabsFor(domain, usedMinutes, limitMinutes) {
   }
 }
 
-function notify(title, message) {
+function notify(title: string, message: string): void {
   try {
     chrome.notifications.create({
       type: 'basic',
@@ -252,13 +286,19 @@ function notify(title, message) {
 // and a little stored state (lib/blocksets.ts), so the worker only has to ask
 // "what is blocked right now?" whenever something could have changed.
 
-async function blockContext() {
+interface BlockContext {
+  state: BlockState;
+  focusUntil: number;
+  focusSetIds: string[];
+}
+
+async function blockContext(): Promise<BlockContext> {
   const [state, pomodoro] = await Promise.all([getBlockState(), getPomodoro()]);
   const focusUntil = pomodoro.phase === 'focus' && !pomodoro.paused ? pomodoro.endsAt : 0;
   return { state, focusUntil, focusSetIds: pomodoro.blockSetIds || [] };
 }
 
-function blockStatus(set, ctx, now) {
+function blockStatus(set: BlockSet, ctx: BlockContext, now: number): BlockStatus {
   const used = bsets.usedSeconds(ctx.state.usage[set.id], set, now);
   // A set picked when the pomodoro started blocks during focus like an opted-in one.
   const picked = ctx.focusSetIds.includes(set.id);
@@ -269,7 +309,7 @@ function blockStatus(set, ctx, now) {
 }
 
 /** Charge browsing time to every set whose allowance covers this domain. */
-async function recordBlockUsage(domain, seconds, at, settings) {
+async function recordBlockUsage(domain: string, seconds: number, at: number, settings: Settings): Promise<void> {
   const sets = (settings.blockSets || []).filter(
     (set) => bsets.matchSite(domain, set.sites) && bsets.countsTowardLimit(set, at)
   );
@@ -281,7 +321,13 @@ async function recordBlockUsage(domain, seconds, at, settings) {
   });
 }
 
-function blockPageUrl(domain, set, status, from) {
+/** What is blocking a domain: a block set, or a one-off block (no name). */
+interface BlockHit {
+  set: Pick<BlockSet, 'name'>;
+  status: Evaluation;
+}
+
+function blockPageUrl(domain: string, set: BlockHit['set'], status: Evaluation, from: string | undefined): string {
   return chrome.runtime.getURL(
     `blocked.html?kind=set&d=${encodeURIComponent(domain)}` +
     `&n=${encodeURIComponent(set.name)}&r=${status.reason}&t=${status.until}` +
@@ -290,14 +336,14 @@ function blockPageUrl(domain, set, status, from) {
 }
 
 /** A one-off block on this domain, shaped like a blocking set. */
-function quickBlockFor(domain, ctx, now) {
+function quickBlockFor(domain: string, ctx: BlockContext, now: number): BlockHit | null {
   const hit = bsets.siteBlockFor(domain, ctx.state.siteBlocks, now);
   if (!hit) return null;
   return { set: { name: '' }, status: { blocked: true, reason: 'site', until: hit.until } };
 }
 
 /** Whatever is currently blocking this domain, with its status. */
-async function blockingSetFor(domain, settings, now) {
+async function blockingSetFor(domain: string, settings: Settings, now: number): Promise<BlockHit | null> {
   const ctx = await blockContext();
   const quick = quickBlockFor(domain, ctx, now);
   if (quick) return quick;
@@ -310,7 +356,7 @@ async function blockingSetFor(domain, settings, now) {
 }
 
 /** Redirect every open tab that a block set currently forbids. */
-async function enforceBlockSets(now = Date.now()) {
+async function enforceBlockSets(now: number = Date.now()): Promise<void> {
   const settings = await getSettings();
   const sets = settings.blockSets || [];
   const ctx = await blockContext();
@@ -322,13 +368,13 @@ async function enforceBlockSets(now = Date.now()) {
     .filter((b) => b.status.blocked);
   if (!blocking.length && !hasQuick) return;
 
-  let tabs = [];
+  let tabs: chrome.tabs.Tab[] = [];
   try { tabs = await chrome.tabs.query({}); } catch { return; }
 
   for (const tab of tabs) {
     const parsed = parseUrl(tab.url, 0);
     if (!parsed) continue;
-    const hit = quickBlockFor(parsed.domain, ctx, now) ||
+    const hit: BlockHit | undefined = quickBlockFor(parsed.domain, ctx, now) ||
       blocking.find((b) => bsets.matchSite(parsed.domain, b.set.sites));
     if (!hit) continue;
     try {
@@ -343,14 +389,16 @@ async function enforceBlockSets(now = Date.now()) {
 // cannot ask for input, so each offers a few fixed choices; "Custom…" opens
 // the dashboard on that site's row instead.
 
-const MENU_BLOCK = [
+type MenuContext = `${chrome.contextMenus.ContextType}`;
+
+const MENU_BLOCK: [string, string][] = [
   ['block:30', 'For 30 minutes'],
   ['block:60', 'For 1 hour'],
   ['block:120', 'For 2 hours'],
   ['block:today', 'For the rest of today'],
   ['block:always', 'Always (add to "Blocked sites")']
 ];
-const MENU_LIMIT = [
+const MENU_LIMIT: [string, string][] = [
   ['limit:15', '15 minutes a day'],
   ['limit:30', '30 minutes a day'],
   ['limit:60', '1 hour a day'],
@@ -358,13 +406,13 @@ const MENU_LIMIT = [
   ['limit:custom', 'Custom…'],
   ['limit:none', 'Remove the limit']
 ];
-const MENU_CONTEXTS = ['page', 'frame', 'selection', 'link', 'image', 'video', 'audio', 'editable'];
+const MENU_CONTEXTS: [MenuContext, ...MenuContext[]] = ['page', 'frame', 'selection', 'link', 'image', 'video', 'audio', 'editable'];
 const MENU_URLS = ['http://*/*', 'https://*/*'];
 
 function setupContextMenus() {
   if (!chrome.contextMenus) return;
   chrome.contextMenus.removeAll(() => {
-    const add = (props) => chrome.contextMenus.create(
+    const add = (props: chrome.contextMenus.CreateProperties) => chrome.contextMenus.create(
       { contexts: MENU_CONTEXTS, documentUrlPatterns: MENU_URLS, ...props },
       () => void chrome.runtime.lastError
     );
@@ -375,10 +423,10 @@ function setupContextMenus() {
   });
 }
 
-const clockTime = (ts) =>
+const clockTime = (ts: number) =>
   new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-async function handleMenuClick(info, tab) {
+async function handleMenuClick(info: chrome.contextMenus.OnClickData, tab: chrome.tabs.Tab | undefined): Promise<void> {
   const [kind, arg] = String(info.menuItemId).split(':');
   const parsed = parseUrl(info.pageUrl || tab?.url, 0);
   if (!parsed || !arg) return;
@@ -439,12 +487,12 @@ if (chrome.contextMenus) {
 // chrome.storage.session, and a one-shot alarm wakes the worker when it is
 // due. The per-minute flush alarm doubles as a safety net for a missed alarm.
 
-async function getPomodoro() {
+async function getPomodoro(): Promise<PomodoroState> {
   const r = await S.get(['pomodoro']);
   return r.pomodoro || pomo.reset();
 }
 
-async function setPomodoro(state) {
+async function setPomodoro(state: PomodoroState): Promise<PomodoroState> {
   await S.set({ pomodoro: state });
   try {
     if (pomo.isRunning(state)) {
@@ -456,7 +504,7 @@ async function setPomodoro(state) {
   return state;
 }
 
-async function pomodoroSnapshot(state) {
+async function pomodoroSnapshot(state: PomodoroState): Promise<PomodoroSnapshot> {
   const settings = await getSettings();
   return {
     state,
@@ -472,15 +520,15 @@ async function pomodoroSnapshot(state) {
  * can arrive at once (the phase alarm, the flush alarm, the popup), so ticks
  * and actions run one at a time; otherwise each would close the same phase.
  */
-function pomodoroTick(now) {
+function pomodoroTick(now?: number): Promise<PomodoroState> {
   return pomodoroQueue(() => pomodoroTickLocked(now ?? Date.now()));
 }
 
-function pomodoroAction(action, now) {
+function pomodoroAction(action: PomodoroAction, now?: number): Promise<PomodoroState> {
   return pomodoroQueue(() => pomodoroActionLocked(action, now ?? Date.now()));
 }
 
-async function pomodoroTickLocked(now) {
+async function pomodoroTickLocked(now: number): Promise<PomodoroState> {
   const state = await getPomodoro();
   if (!pomo.isDue(state, now)) return state;
 
@@ -504,7 +552,7 @@ async function pomodoroTickLocked(now) {
   return next;
 }
 
-async function pomodoroActionLocked(action, now) {
+async function pomodoroActionLocked(action: PomodoroAction, now: number): Promise<PomodoroState> {
   // Settle a phase that expired while the worker was asleep before acting.
   let state = await pomodoroTickLocked(now);
   const cfg = pomo.pomodoroConfig(await getSettings());
@@ -547,7 +595,7 @@ chrome.runtime.onStartup.addListener(async () => {
  * "Delete old data automatically", at most once a day. The date of the last
  * prune sits in session storage, so a restarted worker does not prune again.
  */
-async function pruneDaily(settings) {
+async function pruneDaily(settings: Settings): Promise<void> {
   if (!settings.retentionDays) return;
   const today = dateKey();
   const { lastPrune } = await S.get(['lastPrune']);
@@ -556,7 +604,7 @@ async function pruneDaily(settings) {
   await pruneOlderThan(settings.retentionDays);
 }
 
-async function bootstrap() {
+async function bootstrap(): Promise<void> {
   const settings = await getSettings();
   chrome.idle.setDetectionInterval(Math.max(15, settings.idleSeconds));
   await pruneDaily(settings);
@@ -616,7 +664,7 @@ chrome.idle.onStateChanged.addListener(async (newState) => {
 });
 
 /** Block immediately when the user opens a domain already past its limit. */
-async function guardNavigation(tab) {
+async function guardNavigation(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (!tab?.url) return;
   const settings = await getSettings();
   const parsed = parseUrl(tab.url, 0);
@@ -645,7 +693,7 @@ async function guardNavigation(tab) {
 
 /* ------------------------------------------------------------ UI messages */
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: WorkerRequest, sender, sendResponse) => {
   (async () => {
     switch (msg?.type) {
       case 'heartbeat': {
@@ -691,7 +739,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const settings = await getSettings();
         const ctx = await blockContext();
         const now = Date.now();
-        const sets = {};
+        const sets: Record<string, BlockStatus> = {};
         for (const set of settings.blockSets || []) sets[set.id] = blockStatus(set, ctx, now);
         const siteBlocks = bsets.activeSiteBlocks(ctx.state.siteBlocks, now);
         return sendResponse({ ok: true, now, sets, siteBlocks });

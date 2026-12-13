@@ -188,7 +188,7 @@ const oldReddit = open(3, 'https://old.reddit.com/');
 const news = open(4, 'https://news.example/today');
 const pickedTab = open(50, 'https://picked.example/');
 
-await import('../src/background/index.js');
+await import('../src/background/index.ts');
 await fire('runtime.onInstalled');
 
 /* ---------------------------------------------------------- worker path */

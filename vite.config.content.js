@@ -9,7 +9,7 @@ export default defineConfig({
     emptyOutDir: false,
     target: 'chrome110',
     rollupOptions: {
-      input: { content: 'src/content/heartbeat.js' },
+      input: { content: 'src/content/heartbeat.ts' },
       output: {
         format: 'iife',
         entryFileNames: '[name].js',

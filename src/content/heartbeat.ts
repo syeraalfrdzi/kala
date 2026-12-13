@@ -7,13 +7,15 @@
 //
 // It deliberately reads no page content, touches no forms, and sends no URLs.
 
+import type { WorkerMessages } from '../lib/messages.ts';
+
 (() => {
   const PING_MS = 10000;
-  let lastSent = null;
-  let timer = null;
+  let lastSent: boolean | null = null;
+  let timer: ReturnType<typeof setInterval> | undefined;
 
-  function isMediaPlaying() {
-    const media = document.querySelectorAll('video, audio');
+  function isMediaPlaying(): boolean {
+    const media = document.querySelectorAll<HTMLMediaElement>('video, audio');
     for (const el of media) {
       // Muted autoplay or looping background videos are decoration, not
       // something being watched, so they do not keep the clock running.
@@ -25,18 +27,19 @@
     return false;
   }
 
-  function send(force = false) {
+  function send(force = false): void {
     const playing = isMediaPlaying();
     if (!force && playing === lastSent) return;
     lastSent = playing;
     try {
-      chrome.runtime.sendMessage({ type: 'heartbeat', mediaPlaying: playing }, () => {
+      const message: WorkerMessages['heartbeat']['request'] = { type: 'heartbeat', mediaPlaying: playing };
+      chrome.runtime.sendMessage(message, () => {
         void chrome.runtime.lastError; // worker asleep: ignore
       });
     } catch { /* extension context invalidated */ }
   }
 
-  function tick() {
+  function tick(): void {
     // Re-send periodically so the "playing" signal never goes stale.
     send(lastSent === true);
   }

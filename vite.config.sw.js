@@ -9,7 +9,7 @@ export default defineConfig({
     emptyOutDir: false,
     target: 'chrome110',
     rollupOptions: {
-      input: { background: 'src/background/index.js' },
+      input: { background: 'src/background/index.ts' },
       output: {
         format: 'es',
         entryFileNames: '[name].js',
