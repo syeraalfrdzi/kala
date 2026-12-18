@@ -6,6 +6,8 @@ Built to close the gaps people complain about repeatedly in similar trackers.
 [![CI](https://github.com/syeraalfrdzi/kala/actions/workflows/ci.yml/badge.svg)](https://github.com/syeraalfrdzi/kala/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+![The Kala dashboard: total time, visits and busiest hour, with charts of time per domain, time by hour and the daily total](docs/dashboard.png)
+
 ## Features
 
 **Tracking**
