@@ -395,28 +395,33 @@ export async function exportAll(): Promise<ExportPayload> {
   };
 }
 
+/** Does a row from a file have the fields its key and every query rely on? */
+const isUsableRow = (row: Partial<DayRow> | null): row is DayRow =>
+  [row?.id, row?.date, row?.domain].every((value) => value && typeof value === 'string');
+
 /**
  * Import an export file. 'merge' adds seconds onto matching dates,
  * 'replace' overwrites everything.
  *
  * `payload` comes from a file the user picked, so nothing about its shape is
- * trusted until it has been checked.
+ * trusted until it has been checked. Broken rows are skipped.
  */
 export async function importAll(payload: unknown, mode: ImportMode = 'merge'): Promise<number> {
   const file = payload as Partial<ExportPayload> | null | undefined;
   if (!file || file.format !== EXPORT_FORMAT || !Array.isArray(file.rows)) {
     throw new Error('Unrecognised file. Please choose an export from this extension.');
   }
-  if (mode === 'replace') await clearAll();
+  const rows = file.rows.filter(isUsableRow);
+  if (mode === 'replace' && file.rows.length && !rows.length) {
+    throw new Error('No usable rows in this file. Nothing was changed.');
+  }
 
   const { store, done } = tx(await openDb(), STORE_DAYS, 'readwrite');
-  let imported = 0;
+  // In the same transaction as the writes below, so the old history is only
+  // gone once the new one is stored.
+  if (mode === 'replace') store.clear();
 
-  for (const incoming of file.rows as Partial<DayRow>[]) {
-    // A row without its date and domain would be stored as garbage.
-    if (!incoming?.id || typeof incoming.date !== 'string' || typeof incoming.domain !== 'string')
-      continue;
-    imported += 1;
+  for (const incoming of rows) {
     const existing =
       mode === 'merge' ? await asPromise<DayRow | undefined>(store.get(incoming.id)) : null;
     if (!existing) {
@@ -442,5 +447,5 @@ export async function importAll(payload: unknown, mode: ImportMode = 'merge'): P
 
   await done;
   if (file.settings && mode === 'replace') await saveSettings(file.settings);
-  return imported;
+  return rows.length;
 }

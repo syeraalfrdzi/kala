@@ -179,6 +179,22 @@ await t('imported rows without a date or domain are skipped', async () => {
   assert.ok(!rows.some((r) => r.id === 'junk' || r.id === 'x|y'));
 });
 
+await t('replace-import skips broken rows and keeps the rest', async () => {
+  const broken = { ...importRow('broken.test', 0), id: true };
+  const n = await db.importAll(exportFile([broken, importRow('good.test', 0)]), 'replace');
+  assert.equal(n, 1);
+  assert.deepEqual(
+    (await db.getAllRows()).map((r) => r.domain),
+    ['good.test']
+  );
+});
+
+await t('replace-import of a file without one usable row changes nothing', async () => {
+  const before = await db.getAllRows();
+  await assert.rejects(() => db.importAll(exportFile([{ id: 'junk' }]), 'replace'), /No usable/);
+  assert.deepEqual(await db.getAllRows(), before);
+});
+
 await t('concurrent block-state updates keep both changes', async () => {
   await Promise.all([
     db.updateBlockState((s) => {
