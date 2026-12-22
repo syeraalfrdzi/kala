@@ -60,8 +60,13 @@ export default function Popup() {
     }));
     await send({ type: 'settingsChanged' });
     setShowLimit(false);
-    setLimitDraft('');
     refresh();
+  }
+
+  function toggleLimit() {
+    // Start from the current limit: saving an empty field removes it.
+    setLimitDraft(limit ? String(limit) : '');
+    setShowLimit((v) => !v);
   }
 
   return (
@@ -119,8 +124,9 @@ export default function Popup() {
             min="1"
             max="1440"
             autoFocus
-            placeholder={String(limit || 'minutes')}
+            placeholder="none"
             value={limitDraft}
+            onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setLimitDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && applyLimit()}
           />
@@ -135,7 +141,7 @@ export default function Popup() {
         <button className="primary" onClick={() => chrome.runtime.openOptionsPage()}>
           Stats
         </button>
-        <button disabled={!domain} onClick={() => setShowLimit((v) => !v)}>
+        <button disabled={!domain} onClick={toggleLimit}>
           {limit ? 'Edit limit' : 'Set limit'}
         </button>
         <button disabled={!domain} onClick={excludeCurrent} title="Stop tracking this domain">
