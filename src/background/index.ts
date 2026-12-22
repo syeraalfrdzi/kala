@@ -28,7 +28,7 @@ import * as bsets from '../lib/blocksets.ts';
 import type { BlockSet, Evaluation } from '../lib/blocksets.ts';
 import * as pomo from '../lib/pomodoro.ts';
 import type { PomodoroState } from '../lib/pomodoro.ts';
-import { parseUrl, isExcluded, toDomain } from '../lib/url.ts';
+import { parseUrl, toDomain } from '../lib/url.ts';
 import { dateKey, formatDuration } from '../lib/time.ts';
 import { MEDIA_TTL_MS } from '../lib/messages.ts';
 import type {
@@ -193,7 +193,7 @@ async function resolveTarget(
 
   const parsed = parseUrl(tab.url, settings.pathDepth);
   if (!parsed) return null;
-  if (isExcluded(parsed.domain, settings.excludes)) return null;
+  if (bsets.matchSite(parsed.domain, settings.excludes)) return null;
 
   // The main gap this extension closes: watching a video produces no clicks
   // or scrolling, so other trackers call it idle and stop counting. Here,

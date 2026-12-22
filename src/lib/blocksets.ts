@@ -2,7 +2,7 @@
 // time allowance, during a lockdown, or while a pomodoro focus session runs.
 // Pure functions only — no chrome APIs, no storage.
 
-import { toDomain } from './url.ts';
+import { toDomain, toHost } from './url.ts';
 
 export type LimitPeriod = 'hour' | 'day' | 'week';
 
@@ -87,7 +87,7 @@ export function parseSites(text: string): string[] {
     if (exception) entry = entry.slice(1);
     if (entry !== '*') {
       entry = (entry.replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0] ?? '').replace(/^\*\./, '');
-      entry = toDomain(entry);
+      entry = toHost(entry);
     }
     if (!entry) continue;
     const value = (exception ? '+' : '') + entry;
@@ -96,10 +96,14 @@ export function parseSites(text: string): string[] {
   return out;
 }
 
-const hostMatches = (domain: string, entry: string): boolean =>
-  entry === '*' || domain === entry || domain.endsWith('.' + entry);
+const hostMatches = (domain: string, entry: string): boolean => {
+  if (entry === '*' || domain === entry) return true;
+  // Lists saved by older versions still hold ports and non-ASCII names.
+  const host = toHost(entry);
+  return domain === host || domain.endsWith('.' + host);
+};
 
-/** Is this domain covered by the list? Exceptions ('+') always win. */
+/** Is this domain covered by a block set's sites or the ignore list? Exceptions ('+') always win. */
 export function matchSite(
   domain: string | null | undefined,
   sites: readonly string[] | null | undefined
@@ -115,6 +119,14 @@ export function matchSite(
     }
   }
   return hit;
+}
+
+/** Add a site to a list that does not cover it yet. */
+export function addSite(sites: readonly string[], domain: string): string[] {
+  // An exception for this exact site would defeat the point; drop it.
+  const list = sites.filter((entry) => entry !== `+${domain}`);
+  if (!list.includes(domain) && !matchSite(domain, list)) list.push(domain);
+  return list;
 }
 
 /* ---------------------------------------------------------------- periods */
@@ -289,10 +301,7 @@ export function addToQuickSet(blockSets: readonly BlockSet[], domain: string): B
     return sets;
   }
   const set = sets[index]!;
-  // An exception for this exact site would defeat the point; drop it.
-  const sites = set.sites.filter((entry) => entry !== `+${domain}`);
-  if (!matchSite(domain, sites)) sites.push(domain);
-  sets[index] = { ...set, sites };
+  sets[index] = { ...set, sites: addSite(set.sites, domain) };
   return sets;
 }
 

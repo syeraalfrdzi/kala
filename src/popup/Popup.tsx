@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { addSite } from '../lib/blocksets.ts';
 import { getByDateRange, getSettings, saveSettings, withLimit } from '../lib/db.ts';
 import type { DayRow, Settings } from '../lib/db.ts';
 import { send } from '../lib/messages.ts';
@@ -47,7 +48,7 @@ export default function Popup() {
 
   async function excludeCurrent() {
     if (!domain || !settings) return;
-    await saveSettings((s) => ({ excludes: [...new Set([...s.excludes, domain])] }));
+    await saveSettings((s) => ({ excludes: addSite(s.excludes, domain) }));
     await send({ type: 'settingsChanged' });
     refresh();
   }

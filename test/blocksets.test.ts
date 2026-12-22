@@ -38,6 +38,27 @@ await t('subdomains match, look-alikes do not, exceptions win', async () => {
   assert.ok(!bs.matchSite('en.wikipedia.org', ['*', '+wikipedia.org']));
 });
 
+await t('ports and non-ASCII names match, in lists saved by older versions too', async () => {
+  assert.deepEqual(bs.parseSites('localhost:3000 +münchen.de:80'), [
+    'localhost',
+    '+xn--mnchen-3ya.de'
+  ]);
+  assert.ok(bs.matchSite('localhost', ['localhost:3000']));
+  assert.ok(bs.matchSite('www.xn--mnchen-3ya.de', ['münchen.de']));
+  assert.ok(!bs.matchSite('xn--mnchen-3ya.de', ['*', '+münchen.de']));
+  assert.ok(bs.matchSite('example.com', ['www.example.com']));
+  const localFiles = 'file:// (local files)'; // not a host, but tracked and ignorable
+  assert.ok(bs.matchSite(localFiles, [localFiles]));
+});
+
+await t('adding a site drops its own exception and never repeats it', async () => {
+  assert.deepEqual(bs.addSite(['*', '+a.com'], 'a.com'), ['*']);
+  assert.deepEqual(bs.addSite(['a.com'], 'm.a.com'), ['a.com'], 'covered already');
+  const parentException = bs.addSite(['b.com', '+a.com'], 'm.a.com');
+  assert.deepEqual(parentException, ['b.com', '+a.com', 'm.a.com']);
+  assert.deepEqual(bs.addSite(parentException, 'm.a.com'), parentException);
+});
+
 await t('periods parse, normalise, and reject nonsense', async () => {
   const ok = bs.parsePeriods('13:00-17:00, 900-1200');
   assert.equal(ok.normalized, '0900-1200, 1300-1700');

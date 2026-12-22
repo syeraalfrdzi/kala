@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { addSite } from '../lib/blocksets.ts';
 import {
   getByDateRange,
   getAllRows,
@@ -178,7 +179,7 @@ export default function App() {
   }
 
   async function handleExclude(domain: string) {
-    await patchSettings((s) => ({ excludes: [...new Set([...s.excludes, domain])] }));
+    await patchSettings((s) => ({ excludes: addSite(s.excludes, domain) }));
   }
 
   async function handleSetCategory(domain: string, name: string) {

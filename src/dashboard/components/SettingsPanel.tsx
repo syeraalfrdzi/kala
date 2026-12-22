@@ -189,7 +189,10 @@ export default function SettingsPanel({ settings, onChange: set }: SettingsPanel
 
       <section className="card">
         <h3 className="chart-title">Ignored domains</h3>
-        <p className="chart-caveat">Never tracked at all. Subdomains are ignored too.</p>
+        <p className="chart-caveat">
+          Never tracked at all. Subdomains are ignored too. Start with <b>+</b> to make an
+          exception, or use <b>*</b> for every site.
+        </p>
         <form className="row" onSubmit={addExclude}>
           <input
             placeholder="e.g. mail.google.com"

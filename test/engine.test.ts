@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { DayRow } from '../src/lib/db.ts';
 import { report, t } from './harness.ts';
 
-const { parseUrl, isExcluded, toDomain } = await import('../src/lib/url.ts');
+const { parseUrl, toHost } = await import('../src/lib/url.ts');
 const { dateKey, lastNDates, formatDuration } = await import('../src/lib/time.ts');
 const db = await import('../src/lib/db.ts');
 
@@ -30,10 +30,12 @@ await t('browser-internal pages are skipped', () => {
   assert.equal(parseUrl(''), null);
   assert.equal(parseUrl('bukan-url'), null);
 });
-await t('exclusions cover subdomains too', () => {
-  assert.equal(isExcluded('mail.google.com', ['google.com']), true);
-  assert.equal(isExcluded('notgoogle.com', ['google.com']), false);
-  assert.equal(toDomain('WWW.Example.COM'), 'example.com');
+await t('a typed site becomes the domain its pages are tracked under', () => {
+  for (const site of ['localhost:3000', 'WWW.München.de', 'example.com', '127.0.0.1:8080']) {
+    assert.equal(toHost(site), parseUrl(`http://${site}/x`)!.domain);
+  }
+  assert.equal(toHost('WWW.München.de'), 'xn--mnchen-3ya.de');
+  assert.equal(toHost('not:a:host'), 'not:a:host', 'kept as it is');
 });
 
 console.log('time.js');

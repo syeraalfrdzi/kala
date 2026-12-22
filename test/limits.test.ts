@@ -152,6 +152,25 @@ await t('old data is pruned by the flush alarm, at most once a day', async () =>
   );
 });
 
+await t('the ignore list takes ports, exceptions and * like a block set', async () => {
+  await db.saveSettings({ excludes: ['localhost:3000'] });
+  const tab = { id: 8, url: 'http://localhost:3000/', active: true, audible: false };
+  fake.tabs = [tab];
+  await fire('tabs.onUpdated', 8, { url: tab.url }, tab);
+  await browse(2);
+  assert.equal(await db.getTodaySeconds('localhost'), 0);
+
+  await db.saveSettings({ excludes: ['*', '+kept.example'] });
+  for (const site of ['other.example', 'kept.example']) {
+    tab.url = `https://${site}/`;
+    await fire('tabs.onUpdated', 8, { url: tab.url }, tab);
+    await browse(2);
+  }
+  assert.equal(await db.getTodaySeconds('other.example'), 0);
+  assert.equal(await db.getTodaySeconds('kept.example'), 120);
+  await db.saveSettings({ excludes: [] });
+});
+
 /** Titles of the limit notifications about a domain shown since the list was last emptied. */
 const limitNotes = (domain: string) =>
   fake.notifications.filter((n) => n.title.endsWith(`: ${domain}`)).map((n) => n.title);

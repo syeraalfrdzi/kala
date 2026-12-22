@@ -13,6 +13,19 @@ export function toDomain(hostname: string | null | undefined): string {
 }
 
 /**
+ * The domain a site typed by hand stands for, spelled the way URLs report it:
+ * "localhost:3000" is "localhost" and "münchen.de" is "xn--mnchen-3ya.de".
+ * Text that is not a host is only lowercased.
+ */
+export function toHost(site: string): string {
+  try {
+    return toDomain(new URL(`http://${site}`).hostname);
+  } catch {
+    return toDomain(site);
+  }
+}
+
+/**
  * Split a URL into domain + leading path.
  * pathDepth 1 -> "/watch", pathDepth 2 -> "/user/repo", 0 -> no path.
  * Returns null for anything not worth tracking (browser-internal pages,
@@ -35,18 +48,4 @@ export function parseUrl(rawUrl: string | null | undefined, pathDepth = 1): Pars
   if (!(pathDepth > 0)) return { domain, path: '' };
   const segments = u.pathname.split('/').filter(Boolean).slice(0, pathDepth);
   return { domain, path: '/' + segments.join('/') };
-}
-
-/** Match a domain against the ignore list, subdomains included. */
-export function isExcluded(
-  domain: string | null | undefined,
-  excludes: readonly string[] | null | undefined
-): boolean {
-  if (!domain || !excludes || !excludes.length) return false;
-  const d = toDomain(domain);
-  return excludes.some((raw) => {
-    const e = toDomain(raw).trim();
-    if (!e) return false;
-    return d === e || d.endsWith('.' + e);
-  });
 }
