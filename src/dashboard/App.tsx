@@ -43,7 +43,8 @@ export default function App() {
   const [tab, setTab] = useState(deepLink.tab);
   const [rows, setRows] = useState<DayRow[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** The range `rows` belongs to; the selected one is still loading when they differ. */
+  const [shown, setShown] = useState<(typeof RANGES)[number]>();
   const [version, setVersion] = useState(0);
   const ask = useDialog();
 
@@ -55,25 +56,39 @@ export default function App() {
   // is the slow one, so a read the user has moved on from is dropped.
   useEffect(() => {
     let current = true;
-    setLoading(true);
-    Promise.all([
-      range.days ? getByDateRange(lastNDates(range.days)[0], dateKey()) : getAllRows(),
-      getSettings()
-    ]).then(([data, cfg]) => {
+    (async () => {
+      const data = await (range.days
+        ? getByDateRange(lastNDates(range.days)[0], dateKey())
+        : getAllRows());
+      // Read last, so a setting changed during a slow read is not undone on screen.
+      const cfg = await getSettings();
       if (!current) return;
       setRows(data);
       setSettings(cfg);
-      setLoading(false);
-    });
+      setShown(range);
+    })();
     return () => {
       current = false;
     };
   }, [range, version]);
 
-  // Ask the service worker to close the slice in progress, so the numbers on
-  // screen are not a minute behind reality.
+  // Ask the service worker to close the slice in progress and read again, so
+  // the numbers are not a minute behind. Also on every return to this page:
+  // "Stats" in the popup brings an open dashboard back instead of loading it.
+  // Another tab hides the page, another window or the popup only takes its focus.
   useEffect(() => {
-    send({ type: 'flushNow' });
+    const refresh = async () => {
+      if (document.hidden) return;
+      await send({ type: 'flushNow' });
+      reload();
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
 
   const view = useMemo(() => {
@@ -219,7 +234,7 @@ export default function App() {
         ))}
       </div>
 
-      {loading && <p className="muted tiny">Loading…</p>}
+      {shown !== range && <p className="muted tiny">Loading…</p>}
 
       {tab === 'overview' && (
         <>
@@ -309,7 +324,12 @@ export default function App() {
       {tab === 'settings' && <SettingsPanel settings={settings} onChange={patchSettings} />}
 
       {tab === 'data' && (
-        <DataPanel settings={settings} onChange={patchSettings} onReload={reload} />
+        <DataPanel
+          settings={settings}
+          version={version}
+          onChange={patchSettings}
+          onReload={reload}
+        />
       )}
     </div>
   );

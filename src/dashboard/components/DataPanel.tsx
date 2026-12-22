@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.ts';
 import type { ImportMode, Settings, SettingsChange } from '../../lib/db.ts';
 import { send } from '../../lib/messages.ts';
@@ -23,11 +23,13 @@ const RETENTION: [number, string][] = [
 
 interface DataPanelProps {
   settings: Settings;
+  /** Goes up whenever the stored data may have changed. */
+  version: number;
   onChange: (change: SettingsChange) => Promise<void>;
   onReload: () => void;
 }
 
-export default function DataPanel({ settings, onChange, onReload }: DataPanelProps) {
+export default function DataPanel({ settings, version, onChange, onReload }: DataPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
   const [stats, setStats] = useState({ rows: '…', domains: '…', since: '…' });
@@ -35,23 +37,16 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
 
   // About the whole database, whatever range is selected. Reading all of it
   // gets slower as the history grows, so only this tab does it.
-  const loadStats = useCallback(async () => {
-    const rows = await getAllRows();
-    const domainRows = rows.filter((r) => r.level === 'domain');
-    setStats({
-      rows: String(rows.length),
-      domains: String(new Set(domainRows.map((r) => r.domain)).size),
-      since: domainRows.map((r) => r.date).sort()[0] || '—'
-    });
-  }, []);
   useEffect(() => {
-    loadStats();
-  }, [loadStats]);
-
-  const reload = () => {
-    onReload();
-    loadStats();
-  };
+    getAllRows().then((rows) => {
+      const domainRows = rows.filter((r) => r.level === 'domain');
+      setStats({
+        rows: String(rows.length),
+        domains: String(new Set(domainRows.map((r) => r.domain)).size),
+        since: domainRows.map((r) => r.date).sort()[0] || '—'
+      });
+    });
+  }, [version]);
 
   async function doExportJson() {
     download(`kala-${dateKey()}.json`, JSON.stringify(await exportAll(), null, 2));
@@ -105,7 +100,7 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
       // The file's settings are in place now; the worker still runs on the old ones.
       if (mode === 'replace') await send({ type: 'settingsChanged' });
       setStatus(`${n} rows imported (${mode === 'merge' ? 'merged' : 'replaced'}).`);
-      reload();
+      onReload();
     } catch (err) {
       setStatus(`Import failed: ${(err as Error).message}`);
     } finally {
@@ -127,7 +122,7 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
       if (!ok) return;
     }
     await onChange({ retentionDays: days });
-    reload();
+    onReload();
   }
 
   async function doClear() {
@@ -140,7 +135,7 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
     if (!ok) return;
     await clearAll();
     setStatus('Entire history deleted.');
-    reload();
+    onReload();
   }
 
   return (
