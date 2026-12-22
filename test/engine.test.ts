@@ -2,22 +2,11 @@
 import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import type { DayRow } from '../src/lib/db.ts';
+import { report, t } from './harness.ts';
 
 const { parseUrl, isExcluded, toDomain } = await import('../src/lib/url.ts');
 const { dateKey, lastNDates, formatDuration } = await import('../src/lib/time.ts');
 const db = await import('../src/lib/db.ts');
-
-let pass = 0;
-const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
-  try {
-    await fn();
-    pass++;
-    console.log('  ok  ', name);
-  } catch (e) {
-    console.error('  FAIL', name, '\n       ', (e as Error).message);
-    process.exitCode = 1;
-  }
-};
 
 console.log('url.js');
 await t('strips www and keeps a one-level path', () => {
@@ -28,6 +17,9 @@ await t('strips www and keeps a one-level path', () => {
 });
 await t('pathDepth 2 keeps two segments', () => {
   assert.equal(parseUrl('https://github.com/user/repo/issues/9', 2)!.path, '/user/repo');
+});
+await t('pathDepth 0 keeps the domain only', () => {
+  assert.equal(parseUrl('https://github.com/user/repo', 0)!.path, '');
 });
 await t('query strings are never stored', () => {
   assert.equal(parseUrl('https://x.com/home?token=rahasia&id=7', 1)!.path, '/home');
@@ -239,4 +231,17 @@ await t('settings have defaults and can be patched', async () => {
   assert.equal((await db.getSettings()).idleSeconds, 60, 'other values survive the patch');
 });
 
-console.log(`\n${pass} checks passed`);
+await t('two settings changes made at the same moment both stick', async () => {
+  const ignore = (site: string) => db.saveSettings((s) => ({ excludes: [...s.excludes, site] }));
+  await Promise.all([ignore('a.com'), ignore('b.com'), db.saveSettings({ idleSeconds: 90 })]);
+  const { excludes, idleSeconds } = await db.getSettings();
+  assert.deepEqual([excludes, idleSeconds], [['a.com', 'b.com'], 90]);
+});
+
+await t('a null setting from an edited export counts as not set', async () => {
+  await db.saveSettings(JSON.parse('{"blockSets": null, "limits": null}'));
+  const { blockSets, limits } = await db.getSettings();
+  assert.deepEqual([blockSets, limits], [[], {}]);
+});
+
+report();

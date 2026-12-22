@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import MinutesInput from '../../ui/MinutesInput.tsx';
+import Switch from '../../ui/Switch.tsx';
 import {
   REASON_TEXT,
   newBlockSet,
@@ -8,8 +9,9 @@ import {
   remainingAllowance
 } from '../../lib/blocksets.ts';
 import type { BlockSet, LimitPeriod, SiteBlocks } from '../../lib/blocksets.ts';
-import type { Settings } from '../../lib/db.ts';
-import type { BlockStatus, ResponseFor, WorkerRequest } from '../../lib/messages.ts';
+import type { Settings, SettingsChange } from '../../lib/db.ts';
+import { send } from '../../lib/messages.ts';
+import type { BlockStatus } from '../../lib/messages.ts';
 import { formatDuration } from '../../lib/time.ts';
 import { useDialog } from '../../ui/Dialog.tsx';
 
@@ -23,18 +25,6 @@ const DAYS: [number, string][] = [
   [6, 'Sat'],
   [0, 'Sun']
 ];
-
-const send = <R extends WorkerRequest>(payload: R): Promise<ResponseFor<R> | null> =>
-  new Promise((resolve) => {
-    try {
-      chrome.runtime.sendMessage(payload, (res: ResponseFor<R> | undefined) => {
-        void chrome.runtime.lastError;
-        resolve(res || null);
-      });
-    } catch {
-      resolve(null);
-    }
-  });
 
 const clock = (ts: number) => {
   const d = new Date(ts);
@@ -245,49 +235,30 @@ function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }: BlockSetCa
           </div>
         </div>
 
-        <div className="switch">
-          <input
-            id={id('within')}
-            type="checkbox"
-            checked={set.limitWithinPeriods}
-            onChange={(e) => onPatch({ limitWithinPeriods: e.target.checked })}
-          />
-          <label htmlFor={id('within')}>
-            Apply the allowance only inside the times above
-            <div className="hint">
-              Off: the times are blocked outright and the allowance covers the rest of the day. On:
-              inside the times you get the allowance, and outside them the sites are free.
-            </div>
-          </label>
-        </div>
+        <Switch
+          label="Apply the allowance only inside the times above"
+          checked={set.limitWithinPeriods}
+          onChange={(limitWithinPeriods) => onPatch({ limitWithinPeriods })}
+        >
+          Off: the times are blocked outright and the allowance covers the rest of the day. On:
+          inside the times you get the allowance, and outside them the sites are free.
+        </Switch>
 
-        <div className="switch">
-          <input
-            id={id('focus')}
-            type="checkbox"
-            checked={set.blockDuringFocus}
-            onChange={(e) => onPatch({ blockDuringFocus: e.target.checked })}
-          />
-          <label htmlFor={id('focus')}>
-            Also block during pomodoro focus sessions
-            <div className="hint">Breaks are left alone.</div>
-          </label>
-        </div>
+        <Switch
+          label="Also block during pomodoro focus sessions"
+          checked={set.blockDuringFocus}
+          onChange={(blockDuringFocus) => onPatch({ blockDuringFocus })}
+        >
+          Breaks are left alone.
+        </Switch>
 
-        <div className="switch">
-          <input
-            id={id('lock')}
-            type="checkbox"
-            checked={set.lockSettings}
-            onChange={(e) => onPatch({ lockSettings: e.target.checked })}
-          />
-          <label htmlFor={id('lock')}>
-            Lock these settings while the set is blocking
-            <div className="hint">
-              Stops you loosening the rules in the moment you most want to.
-            </div>
-          </label>
-        </div>
+        <Switch
+          label="Lock these settings while the set is blocking"
+          checked={set.lockSettings}
+          onChange={(lockSettings) => onPatch({ lockSettings })}
+        >
+          Stops you loosening the rules in the moment you most want to.
+        </Switch>
       </fieldset>
 
       <div className="spread blockset-foot">
@@ -319,11 +290,11 @@ function BlockSetCard({ set, status, onPatch, onDelete, onLockdown }: BlockSetCa
 
 interface BlockSetsPanelProps {
   settings: Settings;
-  onChange: (patch: Partial<Settings>) => Promise<void>;
+  onChange: (change: SettingsChange) => Promise<void>;
 }
 
 export default function BlockSetsPanel({ settings, onChange }: BlockSetsPanelProps) {
-  const sets = settings.blockSets || [];
+  const sets = settings.blockSets;
   const [status, setStatus] = useState<Record<string, BlockStatus>>({});
   const [siteBlocks, setSiteBlocks] = useState<SiteBlocks>({});
   const ask = useDialog();
@@ -342,25 +313,14 @@ export default function BlockSetsPanel({ settings, onChange }: BlockSetsPanelPro
     return () => clearInterval(timer);
   }, [refresh, settings.blockSets]);
 
-  // Saving is async, so two quick edits (a textarea blur, then a click) must
-  // build on each other rather than on the list captured at render. The ref
-  // holds the newest list; it follows the props only while nothing is saving.
-  const latest = useRef(sets);
-  const saving = useRef(0);
-  if (saving.current === 0) latest.current = sets;
-
-  const save = async (next: BlockSet[]) => {
-    latest.current = next;
-    saving.current += 1;
-    try {
-      await onChange({ blockSets: next });
-    } finally {
-      saving.current -= 1;
-    }
+  // Two quick edits (a textarea blur, then a click) must build on each other,
+  // so each one starts from the stored list, not from the one on screen.
+  const edit = async (change: (sets: BlockSet[]) => BlockSet[]) => {
+    await onChange((s) => ({ blockSets: change(s.blockSets) }));
     refresh();
   };
   const patch = (id: string, change: Partial<BlockSet>) =>
-    save(latest.current.map((s) => (s.id === id ? { ...s, ...change } : s)));
+    edit((all) => all.map((s) => (s.id === id ? { ...s, ...change } : s)));
 
   return (
     <div className="stack">
@@ -375,9 +335,7 @@ export default function BlockSetsPanel({ settings, onChange }: BlockSetsPanelPro
           </div>
           <button
             className="primary"
-            onClick={() =>
-              save([...latest.current, newBlockSet(`Block set ${latest.current.length + 1}`)])
-            }
+            onClick={() => edit((all) => [...all, newBlockSet(`Block set ${all.length + 1}`)])}
           >
             Add block set
           </button>
@@ -423,18 +381,17 @@ export default function BlockSetsPanel({ settings, onChange }: BlockSetsPanelPro
               confirmLabel: 'Delete set',
               tone: 'danger'
             });
-            if (ok) save(latest.current.filter((s) => s.id !== set.id));
+            if (ok) edit((all) => all.filter((s) => s.id !== set.id));
           }}
           onLockdown={async (minutes) => {
-            const until = new Date(Date.now() + minutes * 60000);
+            const until = Date.now() + minutes * 60000;
             const ok = await ask({
               title: `Lock down "${set.name}"?`,
               body: (
                 <>
                   <p>
                     {set.sites.filter((s) => !s.startsWith('+')).length} site(s) in this set will be
-                    blocked for <b>{minutes} minutes</b>, until about{' '}
-                    <b>{clock(until.getTime())}</b>.
+                    blocked for <b>{minutes} minutes</b>, until about <b>{clock(until)}</b>.
                   </p>
                   <p>A lockdown can be extended, but it cannot be cancelled or shortened.</p>
                 </>

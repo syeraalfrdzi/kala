@@ -1,20 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   PHASE_LABEL,
+  POMO_RANGE,
   formatClock,
   isDue,
   isRunning,
   phaseMs,
+  pomodoroConfig,
   remainingMs
 } from '../lib/pomodoro.ts';
 import { saveSettings } from '../lib/db.ts';
-import type { Settings } from '../lib/db.ts';
-import type {
-  PomodoroAction,
-  PomodoroSnapshot,
-  ResponseFor,
-  WorkerRequest
-} from '../lib/messages.ts';
+import type { SettingsChange } from '../lib/db.ts';
+import { send } from '../lib/messages.ts';
+import type { PomodoroAction, PomodoroSnapshot } from '../lib/messages.ts';
 import MinutesInput from '../ui/MinutesInput.tsx';
 
 /**
@@ -22,21 +20,14 @@ import MinutesInput from '../ui/MinutesInput.tsx';
  * draws it. The countdown on screen is derived from `endsAt` every second, so
  * closing and reopening the popup never makes it drift.
  */
-interface PomodoroProps {
-  send: <R extends WorkerRequest>(payload: R) => Promise<ResponseFor<R> | null>;
-}
-
-export default function Pomodoro({ send }: PomodoroProps) {
+export default function Pomodoro() {
   const [snap, setSnap] = useState<PomodoroSnapshot | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  const act = useCallback(
-    async (action: PomodoroAction) => {
-      const res = await send({ type: 'pomodoro', action });
-      if (res?.ok) setSnap(res);
-    },
-    [send]
-  );
+  const act = useCallback(async (action: PomodoroAction) => {
+    const res = await send({ type: 'pomodoro', action });
+    if (res?.ok) setSnap(res);
+  }, []);
 
   useEffect(() => {
     act('get');
@@ -56,24 +47,22 @@ export default function Pomodoro({ send }: PomodoroProps) {
 
   // Lengths and the block set choice are plain settings; the worker reads
   // them when a phase (or, for block sets, a run) begins.
-  const setSetting = useCallback(
-    async (patch: Partial<Settings>) => {
-      await saveSettings(patch);
-      act('get');
-    },
-    [act]
-  );
+  const setSetting = async (change: SettingsChange) => {
+    await saveSettings(change);
+    act('get');
+  };
 
   if (!snap) return <hr />;
 
   // Default: a worker still running the previous build sends no blockSets.
   const { state, config, today, blockSets = [] } = snap;
   const picked = new Set(config.blockSetIds);
-  const togglePick = (id: string) => {
-    const next = new Set(picked);
-    if (!next.delete(id)) next.add(id);
-    setSetting({ pomoBlockSetIds: blockSets.map((b) => b.id).filter((b) => next.has(b)) });
-  };
+  const togglePick = (id: string) =>
+    setSetting((s) => {
+      const next = new Set(pomodoroConfig(s).blockSetIds);
+      if (!next.delete(id)) next.add(id);
+      return { pomoBlockSetIds: blockSets.map((b) => b.id).filter((b) => next.has(b)) };
+    });
   const blocking = blockSets.filter((b) => (state.blockSetIds || []).includes(b.id));
   const idle = state.phase === 'idle';
   const running = isRunning(state);
@@ -128,8 +117,7 @@ export default function Pomodoro({ send }: PomodoroProps) {
           <label>
             Focus
             <MinutesInput
-              min={1}
-              max={180}
+              {...POMO_RANGE.focus}
               value={config.focusMin}
               onCommit={(n) => setSetting({ pomoFocusMin: n })}
             />
@@ -137,8 +125,7 @@ export default function Pomodoro({ send }: PomodoroProps) {
           <label>
             Break
             <MinutesInput
-              min={1}
-              max={60}
+              {...POMO_RANGE.short}
               value={config.shortMin}
               onCommit={(n) => setSetting({ pomoShortMin: n })}
             />
@@ -146,8 +133,7 @@ export default function Pomodoro({ send }: PomodoroProps) {
           <label>
             Long
             <MinutesInput
-              min={1}
-              max={120}
+              {...POMO_RANGE.long}
               value={config.longMin}
               onCommit={(n) => setSetting({ pomoLongMin: n })}
             />

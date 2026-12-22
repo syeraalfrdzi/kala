@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.ts';
-import type { ImportMode, Settings } from '../../lib/db.ts';
-import { formatDuration } from '../../lib/time.ts';
+import type { ImportMode, Settings, SettingsChange } from '../../lib/db.ts';
+import { dateKey, formatDuration } from '../../lib/time.ts';
 import { useDialog } from '../../ui/Dialog.tsx';
 
 function download(filename: string, text: string, type = 'application/json') {
@@ -13,28 +13,40 @@ function download(filename: string, text: string, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const stamp = () => new Date().toISOString().slice(0, 10);
-
-export interface DbStats {
-  rowCount: number;
-  domainCount: number;
-  firstDate: string | null;
-}
-
 interface DataPanelProps {
   settings: Settings;
-  onChange: (patch: Partial<Settings>) => Promise<void>;
+  onChange: (change: SettingsChange) => Promise<void>;
   onReload: () => void;
-  stats: DbStats;
 }
 
-export default function DataPanel({ settings, onChange, onReload, stats }: DataPanelProps) {
+export default function DataPanel({ settings, onChange, onReload }: DataPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
+  const [stats, setStats] = useState({ rows: '…', domains: '…', since: '…' });
   const ask = useDialog();
 
+  // About the whole database, whatever range is selected. Reading all of it
+  // gets slower as the history grows, so only this tab does it.
+  const loadStats = useCallback(async () => {
+    const rows = await getAllRows();
+    const domainRows = rows.filter((r) => r.level === 'domain');
+    setStats({
+      rows: String(rows.length),
+      domains: String(new Set(domainRows.map((r) => r.domain)).size),
+      since: domainRows.map((r) => r.date).sort()[0] || '—'
+    });
+  }, []);
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
+
+  const reload = () => {
+    onReload();
+    loadStats();
+  };
+
   async function doExportJson() {
-    download(`kala-${stamp()}.json`, JSON.stringify(await exportAll(), null, 2));
+    download(`kala-${dateKey()}.json`, JSON.stringify(await exportAll(), null, 2));
     setStatus('JSON file downloaded. Keep this as your backup.');
   }
 
@@ -49,7 +61,7 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
           .join(',')
       )
       .join('\n');
-    download(`kala-${stamp()}.csv`, head + body, 'text/csv');
+    download(`kala-${dateKey()}.csv`, head + body, 'text/csv');
     setStatus('CSV file downloaded.');
   }
 
@@ -83,7 +95,7 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
       }
       const n = await importAll(payload, mode);
       setStatus(`${n} rows imported (${mode === 'merge' ? 'merged' : 'replaced'}).`);
-      onReload();
+      reload();
     } catch (err) {
       setStatus(`Import failed: ${(err as Error).message}`);
     } finally {
@@ -101,7 +113,7 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
     if (!ok) return;
     await clearAll();
     setStatus('Entire history deleted.');
-    onReload();
+    reload();
   }
 
   return (
@@ -114,8 +126,8 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
           your only backup.
         </p>
         <div className="row tiny muted">
-          <span>{stats.rowCount} rows</span>·<span>{stats.domainCount} domains</span>·
-          <span>since {stats.firstDate || '—'}</span>
+          <span>{stats.rows} rows</span>·<span>{stats.domains} domains</span>·
+          <span>since {stats.since}</span>
         </div>
       </section>
 

@@ -10,18 +10,12 @@ interface MinutesInputProps extends Omit<
   'value' | 'min' | 'max'
 > {
   value: number;
-  min?: number;
-  max?: number;
+  min: number;
+  max: number;
   onCommit: (value: number) => void;
 }
 
-export default function MinutesInput({
-  value,
-  min = 1,
-  max = 180,
-  onCommit,
-  ...rest
-}: MinutesInputProps) {
+export default function MinutesInput({ value, min, max, onCommit, ...rest }: MinutesInputProps) {
   const [draft, setDraft] = useState(String(value));
 
   useEffect(() => {

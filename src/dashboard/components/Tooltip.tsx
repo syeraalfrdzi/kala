@@ -1,5 +1,3 @@
-import React from 'react';
-
 export interface TooltipData {
   x: number;
   y: number;

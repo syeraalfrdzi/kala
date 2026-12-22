@@ -277,8 +277,9 @@ Permissions requested, and why:
 bun run test
 ```
 
-Use `bun run test`, not `bun test`: the suites are plain scripts, each with its
-own fake Chrome API, and Bun's built-in test runner cannot run them.
+Use `bun run test`, not `bun test`: the suites are plain scripts, each run in
+its own process because the fake Chrome API (`test/fake-chrome.ts`) is global,
+and Bun's built-in test runner cannot run them.
 
 The code is strict TypeScript. Vite only strips the types, so check them
 separately:
@@ -287,7 +288,7 @@ separately:
 bun run typecheck
 ```
 
-Five suites, 76 checks, no browser required:
+Five suites, 81 checks, no browser required:
 
 - `engine.test.ts` — URL parsing, time formatting, second accumulation,
   session counting, hourly distribution, export/import (`fake-indexeddb`).

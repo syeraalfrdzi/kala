@@ -60,7 +60,6 @@
   --series-1: var(--color-accent);
 
   --good: var(--color-success);
-  --warning: var(--color-warning);
   --critical: var(--color-error);
 
   --radius: var(--radius-card);
@@ -137,7 +136,8 @@ button.ghost:hover:not(:disabled) {
 }
 
 input,
-select {
+select,
+textarea {
   font: inherit;
   padding: 5px 9px;
   border-radius: var(--radius-element);
@@ -150,6 +150,7 @@ input[type='checkbox'] {
 }
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;

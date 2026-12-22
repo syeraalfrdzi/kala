@@ -7,12 +7,10 @@
 //
 // It deliberately reads no page content, touches no forms, and sends no URLs.
 
-import type { WorkerMessages } from '../lib/messages.ts';
+import { MEDIA_PING_MS, send } from '../lib/messages.ts';
 
 (() => {
-  const PING_MS = 10000;
-  let lastSent: boolean | null = null;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let lastSent: boolean | undefined; // what the worker was last told
 
   function isMediaPlaying(): boolean {
     const media = document.querySelectorAll<HTMLMediaElement>('video, audio');
@@ -23,39 +21,23 @@ import type { WorkerMessages } from '../lib/messages.ts';
       if (!el.paused && !el.ended && el.readyState > 2 && el.currentTime > 0) return true;
     }
     // Picture-in-Picture still counts even when the tab is not visible.
-    if (document.pictureInPictureElement) return true;
-    return false;
+    return !!document.pictureInPictureElement;
   }
 
-  function send(force = false): void {
+  /** Tell the worker when playback starts or stops; `repeat` also repeats "playing". */
+  function report(repeat = false): void {
     const playing = isMediaPlaying();
-    if (!force && playing === lastSent) return;
+    if (playing === lastSent && !(repeat && playing)) return;
     lastSent = playing;
-    try {
-      const message: WorkerMessages['heartbeat']['request'] = {
-        type: 'heartbeat',
-        mediaPlaying: playing
-      };
-      chrome.runtime.sendMessage(message, () => {
-        void chrome.runtime.lastError; // worker asleep: ignore
-      });
-    } catch {
-      /* extension context invalidated */
-    }
+    send({ type: 'heartbeat', mediaPlaying: playing });
   }
 
-  function tick(): void {
-    // Re-send periodically so the "playing" signal never goes stale.
-    send(lastSent === true);
-  }
-
-  // Media events catch changes instantly; the timer keeps the signal fresh.
+  // Media events catch changes instantly; repeating keeps "playing" from going stale.
   for (const evt of ['play', 'pause', 'ended', 'emptied', 'volumechange']) {
-    document.addEventListener(evt, () => send(true), true);
+    document.addEventListener(evt, () => report(), true);
   }
-  document.addEventListener('visibilitychange', () => send(true));
-
-  timer = setInterval(tick, PING_MS);
+  document.addEventListener('visibilitychange', () => report(true));
+  const timer = setInterval(() => report(true), MEDIA_PING_MS);
   window.addEventListener('pagehide', () => clearInterval(timer));
-  send(true);
+  report();
 })();

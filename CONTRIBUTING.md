@@ -77,8 +77,9 @@ page.
    bun run build
    ```
 
-   Use `bun run test`, not `bun test`. The suites are plain scripts, each with
-   its own fake Chrome API, and Bun's built-in test runner cannot run them.
+   Use `bun run test`, not `bun test`. The suites are plain scripts, each run in
+   its own process because the fake Chrome API (`test/fake-chrome.ts`) is global,
+   and Bun's built-in test runner cannot run them.
 
 ### Commit messages
 

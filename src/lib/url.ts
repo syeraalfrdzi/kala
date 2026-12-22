@@ -5,21 +5,6 @@ export interface ParsedUrl {
   path: string;
 }
 
-export type Level = 'domain' | 'path';
-
-const SKIP_PROTOCOLS = new Set([
-  'chrome:',
-  'chrome-extension:',
-  'edge:',
-  'about:',
-  'devtools:',
-  'view-source:',
-  'moz-extension:',
-  'brave:',
-  'opera:',
-  'vivaldi:'
-]);
-
 /** Lowercase domain with "www." stripped. */
 export function toDomain(hostname: string | null | undefined): string {
   return String(hostname || '')
@@ -29,7 +14,7 @@ export function toDomain(hostname: string | null | undefined): string {
 
 /**
  * Split a URL into domain + leading path.
- * pathDepth 1 -> "/watch", pathDepth 2 -> "/user/repo".
+ * pathDepth 1 -> "/watch", pathDepth 2 -> "/user/repo", 0 -> no path.
  * Returns null for anything not worth tracking (browser-internal pages,
  * new tab, local files without a host).
  */
@@ -41,24 +26,15 @@ export function parseUrl(rawUrl: string | null | undefined, pathDepth = 1): Pars
   } catch {
     return null;
   }
-  if (SKIP_PROTOCOLS.has(u.protocol)) return null;
-
-  if (u.protocol === 'file:') {
-    return { domain: 'file:// (local files)', path: '' };
-  }
+  if (u.protocol === 'file:') return { domain: 'file:// (local files)', path: '' };
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
 
   const domain = toDomain(u.hostname);
   if (!domain || domain === 'newtab') return null;
 
-  const segments = u.pathname.split('/').filter(Boolean).slice(0, Math.max(0, pathDepth));
-  const path = segments.length ? '/' + segments.join('/') : '/';
-  return { domain, path };
-}
-
-/** Row key. Level 'domain' ignores the path. */
-export function makeKey(date: string, domain: string, path: string, level: Level): string {
-  return level === 'domain' ? `${date}|${domain}` : `${date}|${domain}${path}`;
+  if (!(pathDepth > 0)) return { domain, path: '' };
+  const segments = u.pathname.split('/').filter(Boolean).slice(0, pathDepth);
+  return { domain, path: '/' + segments.join('/') };
 }
 
 /** Match a domain against the ignore list, subdomains included. */
