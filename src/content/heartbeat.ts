@@ -12,16 +12,29 @@ import { MEDIA_PING_MS, send } from '../lib/messages.ts';
 (() => {
   let lastSent: boolean | undefined; // what the worker was last told
 
+  const isPlaying = (el: HTMLMediaElement): boolean =>
+    !el.paused && !el.ended && el.readyState > 2 && el.currentTime > 0;
+
+  /** The video in Picture-in-Picture. Inside a web component, the page only shows its host. */
+  function pipVideo(): HTMLVideoElement | null {
+    let el = document.pictureInPictureElement;
+    while (el && !(el instanceof HTMLVideoElement)) {
+      const root = chrome.dom.openOrClosedShadowRoot(el as HTMLElement);
+      el = root?.pictureInPictureElement ?? null;
+    }
+    return el;
+  }
+
   function isMediaPlaying(): boolean {
     const media = document.querySelectorAll<HTMLMediaElement>('video, audio');
     for (const el of media) {
       // Muted autoplay or looping background videos are decoration, not
       // something being watched, so they do not keep the clock running.
-      if (el.muted || el.volume === 0) continue;
-      if (!el.paused && !el.ended && el.readyState > 2 && el.currentTime > 0) return true;
+      if (!el.muted && el.volume > 0 && isPlaying(el)) return true;
     }
-    // Picture-in-Picture still counts even when the tab is not visible.
-    return !!document.pictureInPictureElement;
+    // Picture-in-Picture was opened on purpose, so it counts even when muted.
+    const pip = pipVideo();
+    return !!pip && isPlaying(pip);
   }
 
   /** Tell the worker when playback starts or stops; `repeat` also repeats "playing". */
