@@ -663,10 +663,11 @@ async function pruneDaily(settings: Settings): Promise<void> {
   await pruneOlderThan(settings.retentionDays);
 }
 
-async function bootstrap(): Promise<void> {
-  const settings = await getSettings();
+const applyIdleThreshold = (settings: Settings) =>
   chrome.idle.setDetectionInterval(Math.max(15, settings.idleSeconds));
-  await pruneDaily(settings);
+
+async function bootstrap(): Promise<void> {
+  await pruneDaily(await getSettings());
   await chrome.alarms.create(ALARM_FLUSH, { periodInMinutes: FLUSH_MINUTES });
   try {
     const win = await chrome.windows.getLastFocused();
@@ -813,7 +814,7 @@ const handlers: {
   },
   async settingsChanged() {
     const settings = await getSettings();
-    chrome.idle.setDetectionInterval(Math.max(15, settings.idleSeconds));
+    applyIdleThreshold(settings);
     if (settings.retentionDays) await pruneOlderThan(settings.retentionDays);
     const synced = await sync();
     if (!synced.redirected) await enforceBlockSets(synced.settings);
@@ -836,6 +837,10 @@ chrome.runtime.onMessage.addListener((msg: WorkerRequest, sender, sendResponse) 
 
 // The badge colour never changes, so once per worker start is enough.
 chrome.action.setBadgeBackgroundColor({ color: '#225bff' }).catch(() => {});
+
+// Chrome drops the idle threshold when the extension is turned off, and turning
+// it on again fires neither onInstalled nor onStartup.
+getSettings().then(applyIdleThreshold);
 
 // Make sure the alarm exists even when Chrome has just restarted the worker.
 chrome.alarms.get(ALARM_FLUSH).then((a) => {

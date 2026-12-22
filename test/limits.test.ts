@@ -7,8 +7,20 @@ import { report, t } from './harness.ts';
 fake.tabs = [{ id: 1, url: 'https://www.youtube.com/watch?v=x', active: true, audible: false }];
 
 const db = await import('../src/lib/db.ts');
-await db.saveSettings({ limits: { 'youtube.com': 10 }, warnAtPercent: 80, blockOnLimit: true });
+await db.saveSettings({
+  limits: { 'youtube.com': 10 },
+  warnAtPercent: 80,
+  blockOnLimit: true,
+  idleSeconds: 300
+});
 await import('../src/background/index.ts');
+
+await t('the idle threshold is set on every worker start, not only on install', async () => {
+  // Chrome forgets it when the extension is turned off and on, without an install or startup event.
+  await db.getSettings(); // the worker read them first
+  assert.equal(fake.idleSeconds, 300);
+});
+
 await fire('runtime.onInstalled');
 
 await t('time accumulates while the alarm ticks', async () => {

@@ -31,6 +31,7 @@ export const fake = {
   tabUpdates: [] as { id: number; url: string }[],
   created: [] as string[],
   notifications: [] as { title: string; message: string }[],
+  idleSeconds: 60, // Chrome's default
   alarms: {} as Record<string, { when?: number; periodInMinutes?: number }>,
   menus: [] as chrome.contextMenus.CreateProperties[]
 };
@@ -82,7 +83,12 @@ globalThis.chrome = {
     getLastFocused: async () => ({ focused: true }),
     onFocusChanged: on('windows.onFocusChanged')
   },
-  idle: { setDetectionInterval: () => {}, onStateChanged: on('idle.onStateChanged') },
+  idle: {
+    setDetectionInterval: (seconds: number) => {
+      fake.idleSeconds = seconds;
+    },
+    onStateChanged: on('idle.onStateChanged')
+  },
   alarms: {
     create: async (name: string, info: { when?: number; periodInMinutes?: number }) => {
       fake.alarms[name] = info;
