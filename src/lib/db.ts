@@ -276,9 +276,8 @@ export function updateBlockState(mutate: (state: BlockState) => void): Promise<B
 const rowId = (date: string, domain: string, path = '') => `${date}|${domain}${path}`;
 
 /**
- * Add one slice of time and return the domain's new total for that day.
- * Called often by the service worker, so everything happens inside a single
- * transaction.
+ * Add one slice of time to the day it started in. Called often by the service
+ * worker, so everything happens inside a single transaction.
  */
 export async function addTime({
   domain,
@@ -287,8 +286,8 @@ export async function addTime({
   startedAt,
   endedAt,
   sessionGapSeconds = 30
-}: TimeSlice): Promise<number> {
-  if (!domain || !(seconds > 0)) return 0;
+}: TimeSlice): Promise<void> {
+  if (!domain || !(seconds > 0)) return;
 
   const date = dateKey(startedAt);
   const hour = hourOf(startedAt);
@@ -299,8 +298,6 @@ export async function addTime({
     { id: rowId(date, domain), level: 'domain', path: '' }
   ];
   if (path) targets.push({ id: rowId(date, domain, path), level: 'path', path });
-
-  let domainSeconds = 0;
 
   for (const target of targets) {
     const existing = await asPromise<DayRow | undefined>(store.get(target.id));
@@ -328,12 +325,9 @@ export async function addTime({
     if (!row.firstAt) row.firstAt = startedAt;
 
     store.put(row);
-
-    if (target.level === 'domain') domainSeconds = row.seconds;
   }
 
   await done;
-  return domainSeconds;
 }
 
 /* ---------------------------------------------------------------- queries */

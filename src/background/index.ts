@@ -58,7 +58,7 @@ interface SessionStore {
   media: Record<string, number>;
   /** { [domain]: snoozed until } */
   snooze: Record<string, number>;
-  /** Notifications already shown, keyed by date and domain. */
+  /** Notifications already shown, keyed by date, domain and limit. */
   warned: Record<string, boolean>;
   pomodoro: PomodoroState;
   lastPrune: string;
@@ -103,20 +103,16 @@ const pomodoroQueue = serialQueue();
 
 /* -------------------------------------------------------- core flush/sync */
 
-interface Committed {
-  domain: string;
-  domainSeconds: number;
-}
-
 /**
- * Close the slice currently in progress and persist it.
+ * Close the slice currently in progress and persist it. Returns its domain,
+ * or null when there was nothing to save.
  * Only call while holding trackingQueue (from syncLocked).
  */
 async function commit(
   now: number,
   tracking: Tracking | null,
   settings: Settings
-): Promise<Committed | null> {
+): Promise<string | null> {
   if (!tracking) return null;
 
   const elapsed = now - tracking.startedAt;
@@ -125,7 +121,7 @@ async function commit(
   const seconds = Math.round(trusted / 1000);
 
   if (seconds >= 1) {
-    const domainSeconds = await addTime({
+    await addTime({
       domain: tracking.domain,
       path: tracking.path,
       seconds,
@@ -134,7 +130,7 @@ async function commit(
       sessionGapSeconds: settings.sessionGapSeconds
     });
     await recordBlockUsage(tracking.domain, seconds, tracking.startedAt, settings);
-    return { domain: tracking.domain, domainSeconds };
+    return tracking.domain;
   }
   return null;
 }
@@ -155,7 +151,7 @@ interface Synced {
 async function sync(): Promise<Synced> {
   const { settings, committed } = await trackingQueue(() => syncLocked(Date.now()));
   if (!committed) return { settings, redirected: null };
-  await enforceLimit(committed.domain, committed.domainSeconds, settings);
+  await enforceLimit(committed, settings);
   return { settings, redirected: await enforceBlockSets(settings) };
 }
 
@@ -224,11 +220,7 @@ async function updateBadge(seconds: number): Promise<void> {
 
 /* ------------------------------------------------------ limits & blocking */
 
-async function enforceLimit(
-  domain: string,
-  secondsToday: number,
-  settings: Settings
-): Promise<void> {
+async function enforceLimit(domain: string, settings: Settings): Promise<void> {
   const limitMinutes = settings.limits[domain];
   if (!limitMinutes) return;
 
@@ -236,9 +228,12 @@ async function enforceLimit(
   const snoozedUntil = state.snooze[domain] || 0;
   if (Date.now() < snoozedUntil) return;
 
+  // Read here, not taken from the slice just saved: just after midnight that
+  // slice still belongs to yesterday.
+  const secondsToday = await getTodaySeconds(domain);
   const limitSeconds = limitMinutes * 60;
-  const today = dateKey();
-  const warnKey = `${today}|${domain}`;
+  // With the limit in the key, a changed limit gets its own notifications.
+  const warnKey = `${dateKey()}|${domain}|${limitMinutes}`;
   const warnThreshold = limitSeconds * (settings.warnAtPercent / 100);
 
   if (secondsToday >= warnThreshold && secondsToday < limitSeconds && !state.warned[warnKey]) {
@@ -251,7 +246,7 @@ async function enforceLimit(
   }
 
   if (secondsToday >= limitSeconds) {
-    const blockKey = `${today}|${domain}|blocked`;
+    const blockKey = `${warnKey}|blocked`;
     if (!state.warned[blockKey]) {
       await S.set({ warned: { ...state.warned, [blockKey]: true } });
       notify(`Limit reached: ${domain}`, `Your ${limitMinutes} min limit for today is used up.`);

@@ -140,4 +140,44 @@ await t('old data is pruned by the flush alarm, at most once a day', async () =>
   );
 });
 
+/** Titles of the limit notifications about a domain shown since the list was last emptied. */
+const limitNotes = (domain: string) =>
+  fake.notifications.filter((n) => n.title.endsWith(`: ${domain}`)).map((n) => n.title);
+
+await t('raising a limit the same day brings its notifications back', async () => {
+  const tab = { id: 6, url: 'https://raised.example/', active: true, audible: false };
+  fake.tabs = [tab];
+  fake.notifications.length = 0;
+  await db.saveSettings({ limits: { 'raised.example': 10 }, blockOnLimit: false });
+  await fire('tabs.onUpdated', 6, { url: tab.url }, tab);
+  await browse(12);
+  const once = ['Almost up: raised.example', 'Limit reached: raised.example'];
+  assert.deepEqual(limitNotes('raised.example'), once);
+  await db.saveSettings({ limits: { 'raised.example': 20 } });
+  await browse(10);
+  assert.deepEqual(limitNotes('raised.example'), [...once, ...once]);
+});
+
+await t('time used before midnight does not count against the new day', async () => {
+  const tab = { id: 7, url: 'https://night.example/', active: true, audible: false };
+  fake.tabs = [tab];
+  fake.tabUpdates.length = 0;
+  fake.notifications.length = 0;
+  await db.saveSettings({ limits: { 'night.example': 10 }, blockOnLimit: true });
+  const midnight = new Date(fake.now).setHours(24, 0, 0, 0);
+  fake.now = midnight - 9 * MIN - 20_000;
+  await fire('tabs.onUpdated', 7, { url: tab.url }, tab);
+  await send({ type: 'snooze', domain: 'night.example', minutes: 9.5 }); // until 00:00:10
+  await browse(10); // the last of these slices began yesterday and ends 40 seconds into today
+  assert.equal(fake.now, midnight + 40_000);
+  assert.deepEqual(limitNotes('night.example'), []);
+  assert.equal(fake.tabUpdates.length, 0, 'not blocked with nothing used today');
+  await browse(10);
+  assert.deepEqual(limitNotes('night.example'), [
+    'Almost up: night.example',
+    'Limit reached: night.example'
+  ]);
+  assert.equal(fake.tabUpdates.length, 1, 'blocked once the new day is used up');
+});
+
 report();
