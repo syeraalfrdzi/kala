@@ -323,6 +323,28 @@ await t('"Always" adds the site to a Blocked sites set, created once', async () 
   assert.equal(blockedParams(a).get('n'), 'Blocked sites');
 });
 
+await t('"Always" does not say "Blocked" when the set leaves the site open', async () => {
+  const editQuick = (change: Partial<BlockSet>) =>
+    db.saveSettings((s) => ({
+      blockSets: s.blockSets.map((x) => (x.id === bs.QUICK_SET_ID ? { ...x, ...change } : x))
+    }));
+  const shop = open(13, 'https://shop.example.net/');
+  for (const change of [
+    { enabled: false },
+    { enabled: true, sites: ['+example.net'] },
+    { sites: [], periods: '0000-0001' }
+  ]) {
+    await editQuick(change);
+    await click('block:always', shop);
+    assert.ok(!isBlocked(shop));
+    assert.equal(fake.notifications.at(-1)!.title, 'Not blocked yet: shop.example.net');
+  }
+  await editQuick({ periods: '0000-2400' });
+  await click('block:always', shop);
+  assert.ok(isBlocked(shop));
+  assert.equal(fake.notifications.at(-1)!.title, 'Blocked: shop.example.net');
+});
+
 await t('"Set a daily limit" writes, removes, and hands "Custom…" to the dashboard', async () => {
   const shop = open(8, 'https://www.tokopedia.com/cart');
   await click('limit:30', shop);

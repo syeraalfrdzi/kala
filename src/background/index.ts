@@ -480,10 +480,21 @@ async function handleMenuClick(
       blockSets: bsets.addToQuickSet(s.blockSets, domain)
     }));
     await enforceBlockSets(saved, now);
-    notify(
-      `Blocked: ${domain}`,
-      'Added to the "Blocked sites" block set. Edit it on the Blocking tab.'
-    );
+    // The user can turn this set off, schedule it or give it exceptions, so
+    // being in it does not always mean being blocked.
+    const set = saved.blockSets.find((s) => s.id === bsets.QUICK_SET_ID)!;
+    const { blocked } = blockStatus(set, await blockContext(), now);
+    if (blocked && bsets.matchSite(domain, set.sites)) {
+      notify(
+        `Blocked: ${domain}`,
+        `Added to the "${set.name}" block set. Edit it on the Blocking tab.`
+      );
+    } else {
+      notify(
+        `Not blocked yet: ${domain}`,
+        `Added to "${set.name}", but that set does not block it right now. Check the Blocking tab.`
+      );
+    }
     return;
   }
 
