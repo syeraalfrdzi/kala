@@ -223,10 +223,10 @@ src/
   background/index.ts   service worker: all tracking logic
   content/heartbeat.ts  one job: report media that is playing
   lib/db.ts             IndexedDB, daily aggregates, export/import
-  lib/url.ts            URL -> domain + path, ignore list
+  lib/url.ts            URL or typed site -> domain, plus the page path
   lib/time.ts           local dates & duration formatting
   lib/pomodoro.ts       pomodoro state machine (pure functions)
-  lib/blocksets.ts      block set rules: sites, periods, allowances
+  lib/blocksets.ts      block set rules, and the site matching the ignore list shares
   lib/categories.ts     site categories and the Sites-tab search
   lib/messages.ts       the worker's messages and their replies, typed
   ui/Dialog.tsx         the app's own confirm / prompt dialog
@@ -288,14 +288,15 @@ separately:
 bun run typecheck
 ```
 
-Five suites, 81 checks, no browser required:
+Six suites, 93 checks, no browser required:
 
 - `engine.test.ts` — URL parsing, time formatting, second accumulation,
   session counting, hourly distribution, export/import (`fake-indexeddb`).
 - `limits.test.ts` — the daily-limit path end to end against a fake Chrome
   API: the 80% warning, the redirect to the block page, the clock stopping on
-  that page, snooze, re-blocking once snooze lapses, and blocking on navigation
-  rather than a minute later.
+  that page, snooze, re-blocking once snooze lapses, blocking on navigation
+  rather than a minute later, a raised limit, and midnight. Also the ignore
+  list and the idle threshold.
 - `pomodoro.test.ts` — the pomodoro state machine, then the worker path
   against a fake Chrome API: alarm scheduling, pause/resume, the rollover into
   a break, a missed alarm, skip, auto-start off, and reset.
@@ -305,6 +306,8 @@ Five suites, 81 checks, no browser required:
   right-click menu.
 - `categories.test.ts` — built-in and user categories, subdomain
   inheritance, and search matching.
+- `heartbeat.test.ts` — the content script against a fake page: which media
+  counts as playing, Picture-in-Picture included.
 
 ## Contributing
 
