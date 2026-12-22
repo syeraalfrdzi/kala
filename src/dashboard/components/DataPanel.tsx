@@ -14,6 +14,13 @@ function download(filename: string, text: string, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Choices for "Delete old data automatically", in days. */
+const RETENTION: [number, string][] = [
+  [30, '30 days'],
+  [90, '90 days'],
+  [365, '1 year']
+];
+
 interface DataPanelProps {
   settings: Settings;
   onChange: (change: SettingsChange) => Promise<void>;
@@ -106,6 +113,23 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
     }
   }
 
+  async function changeRetention(days: number) {
+    const current = settings.retentionDays;
+    // The worker deletes as soon as this is saved. A longer period, or
+    // "Keep forever", has nothing to delete and needs no question.
+    if (days && (!current || days < current)) {
+      const ok = await ask({
+        title: `Delete history older than ${RETENTION.find(([n]) => n === days)![1]}?`,
+        body: 'It is deleted now, and from then on once a day. This cannot be undone.',
+        confirmLabel: 'Delete old data',
+        tone: 'danger'
+      });
+      if (!ok) return;
+    }
+    await onChange({ retentionDays: days });
+    reload();
+  }
+
   async function doClear() {
     const ok = await ask({
       title: 'Delete the entire history?',
@@ -169,12 +193,14 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
             <select
               id="retention"
               value={settings.retentionDays}
-              onChange={(e) => onChange({ retentionDays: Number(e.target.value) })}
+              onChange={(e) => changeRetention(Number(e.target.value))}
             >
               <option value={0}>Keep forever</option>
-              <option value={30}>Older than 30 days</option>
-              <option value={90}>Older than 90 days</option>
-              <option value={365}>Older than 1 year</option>
+              {RETENTION.map(([days, label]) => (
+                <option key={days} value={days}>
+                  Older than {label}
+                </option>
+              ))}
             </select>
           </div>
         </div>

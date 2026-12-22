@@ -144,9 +144,10 @@ export default function App() {
     };
   }, [rows, range]);
 
+  /** Resolves once the worker has applied the change, which may delete old data. */
   async function patchSettings(change: SettingsChange) {
     setSettings(await saveSettings(change));
-    send({ type: 'settingsChanged' });
+    await send({ type: 'settingsChanged' });
   }
 
   async function handleDelete(domain: string) {
