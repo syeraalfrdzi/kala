@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.ts';
 import type { ImportMode, Settings, SettingsChange } from '../../lib/db.ts';
+import { send } from '../../lib/messages.ts';
 import { dateKey, formatDuration } from '../../lib/time.ts';
 import { useDialog } from '../../ui/Dialog.tsx';
 
@@ -94,6 +95,8 @@ export default function DataPanel({ settings, onChange, onReload }: DataPanelPro
         return;
       }
       const n = await importAll(payload, mode);
+      // The file's settings are in place now; the worker still runs on the old ones.
+      if (mode === 'replace') await send({ type: 'settingsChanged' });
       setStatus(`${n} rows imported (${mode === 'merge' ? 'merged' : 'replaced'}).`);
       reload();
     } catch (err) {
