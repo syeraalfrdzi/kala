@@ -1,27 +1,23 @@
 import React, { useState } from 'react';
 import MinutesInput from '../../ui/MinutesInput.tsx';
-import type { Settings } from '../../lib/db.ts';
+import Switch from '../../ui/Switch.tsx';
+import { parseSites } from '../../lib/blocksets.ts';
+import type { Settings, SettingsChange } from '../../lib/db.ts';
+import { POMO_RANGE } from '../../lib/pomodoro.ts';
 
 interface SettingsPanelProps {
   settings: Settings;
-  onChange: (patch: Partial<Settings>) => Promise<void>;
+  onChange: (change: SettingsChange) => Promise<void>;
 }
 
-export default function SettingsPanel({ settings, onChange }: SettingsPanelProps) {
+export default function SettingsPanel({ settings, onChange: set }: SettingsPanelProps) {
   const [newExclude, setNewExclude] = useState('');
-
-  const set = (patch: Partial<Settings>) => onChange(patch);
 
   function addExclude(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const d = newExclude
-      .trim()
-      .toLowerCase()
-      .replace(/^www\./, '')
-      .replace(/^https?:\/\//, '')
-      .split('/')[0];
-    if (!d) return;
-    set({ excludes: [...new Set([...settings.excludes, d])] });
+    const domains = parseSites(newExclude);
+    if (!domains.length) return;
+    set((s) => ({ excludes: [...new Set([...s.excludes, ...domains])] }));
     setNewExclude('');
   }
 
@@ -31,21 +27,14 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
         <h3 className="chart-title">Accuracy</h3>
         <p className="chart-caveat">The settings that decide when the clock stops running.</p>
 
-        <div className="switch">
-          <input
-            id="media"
-            type="checkbox"
-            checked={settings.countMediaAsActive}
-            onChange={(e) => set({ countMediaAsActive: e.target.checked })}
-          />
-          <label htmlFor="media">
-            Count playing video and audio as active
-            <div className="hint">
-              Watching a film produces no clicks and no mouse movement. Without this, viewing time
-              reads as idle and disappears from the record.
-            </div>
-          </label>
-        </div>
+        <Switch
+          label="Count playing video and audio as active"
+          checked={settings.countMediaAsActive}
+          onChange={(countMediaAsActive) => set({ countMediaAsActive })}
+        >
+          Watching a film produces no clicks and no mouse movement. Without this, viewing time reads
+          as idle and disappears from the record.
+        </Switch>
 
         <div className="field">
           <label htmlFor="idle">Stop after no activity for</label>
@@ -107,18 +96,13 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
         <h3 className="chart-title">Limits &amp; blocking</h3>
         <p className="chart-caveat">Per-domain limits are set from the table or the popup.</p>
 
-        <div className="switch">
-          <input
-            id="block"
-            type="checkbox"
-            checked={settings.blockOnLimit}
-            onChange={(e) => set({ blockOnLimit: e.target.checked })}
-          />
-          <label htmlFor="block">
-            Redirect tabs to a reminder page once the limit is passed
-            <div className="hint">Turn this off and you only get a notification.</div>
-          </label>
-        </div>
+        <Switch
+          label="Redirect tabs to a reminder page once the limit is passed"
+          checked={settings.blockOnLimit}
+          onChange={(blockOnLimit) => set({ blockOnLimit })}
+        >
+          Turn this off and you only get a notification.
+        </Switch>
 
         <div className="field">
           <label htmlFor="warn">Early warning at</label>
@@ -149,12 +133,11 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
             <MinutesInput
               id="pomo-focus"
               className="minutes"
-              min={1}
-              max={180}
+              {...POMO_RANGE.focus}
               value={settings.pomoFocusMin}
               onCommit={(n) => set({ pomoFocusMin: n })}
             />
-            <span className="muted tiny">minutes (1–180)</span>
+            <span className="muted tiny">minutes (1–{POMO_RANGE.focus.max})</span>
           </div>
         </div>
 
@@ -164,12 +147,11 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
             <MinutesInput
               id="pomo-short"
               className="minutes"
-              min={1}
-              max={60}
+              {...POMO_RANGE.short}
               value={settings.pomoShortMin}
               onCommit={(n) => set({ pomoShortMin: n })}
             />
-            <span className="muted tiny">minutes (1–60)</span>
+            <span className="muted tiny">minutes (1–{POMO_RANGE.short.max})</span>
           </div>
         </div>
 
@@ -179,17 +161,15 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
             <MinutesInput
               id="pomo-long"
               className="minutes"
-              min={1}
-              max={120}
+              {...POMO_RANGE.long}
               value={settings.pomoLongMin}
               onCommit={(n) => set({ pomoLongMin: n })}
             />
-            <span className="muted tiny">minutes (1–120), after every</span>
+            <span className="muted tiny">minutes (1–{POMO_RANGE.long.max}), after every</span>
             <MinutesInput
               id="pomo-every"
               className="minutes"
-              min={2}
-              max={12}
+              {...POMO_RANGE.every}
               aria-label="Focus sessions before a long break"
               value={settings.pomoLongEvery}
               onCommit={(n) => set({ pomoLongEvery: n })}
@@ -198,25 +178,21 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
           </div>
         </div>
 
-        <div className="switch">
-          <input
-            id="pomo-auto"
-            type="checkbox"
-            checked={settings.pomoAutoStart}
-            onChange={(e) => set({ pomoAutoStart: e.target.checked })}
-          />
-          <label htmlFor="pomo-auto">
-            Start the next phase automatically
-            <div className="hint">
-              Turn this off and each break or focus session waits for you to press Start.
-            </div>
-          </label>
-        </div>
+        <Switch
+          label="Start the next phase automatically"
+          checked={settings.pomoAutoStart}
+          onChange={(pomoAutoStart) => set({ pomoAutoStart })}
+        >
+          Turn this off and each break or focus session waits for you to press Start.
+        </Switch>
       </section>
 
       <section className="card">
         <h3 className="chart-title">Ignored domains</h3>
-        <p className="chart-caveat">Never tracked at all. Subdomains are ignored too.</p>
+        <p className="chart-caveat">
+          Never tracked at all. Subdomains are ignored too. Start with <b>+</b> to make an
+          exception, or use <b>*</b> for every site.
+        </p>
         <form className="row" onSubmit={addExclude}>
           <input
             placeholder="e.g. mail.google.com"
@@ -232,7 +208,7 @@ export default function SettingsPanel({ settings, onChange }: SettingsPanelProps
             <span className="chip" key={d}>
               {d}
               <button
-                onClick={() => set({ excludes: settings.excludes.filter((x) => x !== d) })}
+                onClick={() => set((s) => ({ excludes: s.excludes.filter((x) => x !== d) }))}
                 aria-label={`Remove ${d}`}
               >
                 ×

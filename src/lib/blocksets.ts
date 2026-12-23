@@ -2,7 +2,7 @@
 // time allowance, during a lockdown, or while a pomodoro focus session runs.
 // Pure functions only — no chrome APIs, no storage.
 
-import { toDomain } from './url.ts';
+import { toDomain, toHost } from './url.ts';
 
 export type LimitPeriod = 'hour' | 'day' | 'week';
 
@@ -59,16 +59,13 @@ export interface PeriodParse {
 /** { domain: untilTimestamp } */
 export type SiteBlocks = Record<string, number>;
 
-export const LIMIT_PERIODS: LimitPeriod[] = ['hour', 'day', 'week'];
-export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-
 export function newBlockSet(name = 'New block set'): BlockSet {
   return {
     id: `bs_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name,
     enabled: true,
     sites: [],
-    days: [...ALL_DAYS],
+    days: [0, 1, 2, 3, 4, 5, 6],
     periods: '',
     limitMinutes: 0,
     limitPeriod: 'day',
@@ -81,16 +78,16 @@ export function newBlockSet(name = 'New block set'): BlockSet {
 /* ------------------------------------------------------------------ sites */
 
 /** Turn free-form text (one site per line, or comma separated) into a list. */
-export function parseSites(text: string | null | undefined): string[] {
+export function parseSites(text: string): string[] {
   const out: string[] = [];
-  for (const raw of String(text || '').split(/[\s,]+/)) {
+  for (const raw of text.split(/[\s,]+/)) {
     let entry = raw.trim().toLowerCase();
     if (!entry) continue;
     const exception = entry.startsWith('+');
     if (exception) entry = entry.slice(1);
     if (entry !== '*') {
       entry = (entry.replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0] ?? '').replace(/^\*\./, '');
-      entry = toDomain(entry);
+      entry = toHost(entry);
     }
     if (!entry) continue;
     const value = (exception ? '+' : '') + entry;
@@ -99,10 +96,14 @@ export function parseSites(text: string | null | undefined): string[] {
   return out;
 }
 
-const hostMatches = (domain: string, entry: string): boolean =>
-  entry === '*' || domain === entry || domain.endsWith('.' + entry);
+const hostMatches = (domain: string, entry: string): boolean => {
+  if (entry === '*' || domain === entry) return true;
+  // Lists saved by older versions still hold ports and non-ASCII names.
+  const host = toHost(entry);
+  return domain === host || domain.endsWith('.' + host);
+};
 
-/** Is this domain covered by the list? Exceptions ('+') always win. */
+/** Is this domain covered by a block set's sites or the ignore list? Exceptions ('+') always win. */
 export function matchSite(
   domain: string | null | undefined,
   sites: readonly string[] | null | undefined
@@ -120,10 +121,25 @@ export function matchSite(
   return hit;
 }
 
+/** Add a site to a list that does not cover it yet. */
+export function addSite(sites: readonly string[], domain: string): string[] {
+  // An exception for this exact site would defeat the point; drop it.
+  const list = sites.filter((entry) => entry !== `+${domain}`);
+  if (!list.includes(domain) && !matchSite(domain, list)) list.push(domain);
+  return list;
+}
+
 /* ---------------------------------------------------------------- periods */
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const hhmm = (min: number) => `${pad(Math.floor(min / 60))}${pad(min % 60)}`;
+
+const badPeriods = (error: string): PeriodParse => ({
+  ok: false,
+  ranges: [],
+  normalized: '',
+  error
+});
 
 /** Parse "0900-1700, 19:00-21:30" into minute ranges. */
 export function parsePeriods(text: string | null | undefined): PeriodParse {
@@ -134,30 +150,16 @@ export function parsePeriods(text: string | null | undefined): PeriodParse {
     .filter(Boolean);
   for (const part of parts) {
     const m = /^(\d{1,2}):?(\d{2})\s*-\s*(\d{1,2}):?(\d{2})$/.exec(part);
-    if (!m)
-      return {
-        ok: false,
-        ranges: [],
-        normalized: '',
-        error: `"${part}" is not a time range like 0900-1700.`
-      };
+    if (!m) return badPeriods(`"${part}" is not a time range like 0900-1700.`);
     const start = Number(m[1]) * 60 + Number(m[2]);
     const end = Number(m[3]) * 60 + Number(m[4]);
     if (Number(m[2]) > 59 || Number(m[4]) > 59 || start > 1440 || end > 1440) {
-      return {
-        ok: false,
-        ranges: [],
-        normalized: '',
-        error: `"${part}" is not a valid time of day.`
-      };
+      return badPeriods(`"${part}" is not a valid time of day.`);
     }
     if (end <= start) {
-      return {
-        ok: false,
-        ranges: [],
-        normalized: '',
-        error: `"${part}" ends before it starts. Split overnight ranges: 2200-2400, 0000-0600.`
-      };
+      return badPeriods(
+        `"${part}" ends before it starts. Split overnight ranges: 2200-2400, 0000-0600.`
+      );
     }
     ranges.push([start, end]);
   }
@@ -174,20 +176,11 @@ const minuteOfDay = (ts: number) => {
   return d.getHours() * 60 + d.getMinutes();
 };
 
-const startOfDay = (ts: number) => {
-  const d = new Date(ts);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
-/** The period containing `now`, as [startTs, endTs], or null. */
-function currentPeriod(set: BlockSet, now: number): [number, number] | null {
-  const { ranges } = parsePeriods(set.periods);
+/** When the period containing `now` ends, or null outside every period. */
+function periodEnd(set: BlockSet, now: number): number | null {
   const minute = minuteOfDay(now);
-  const hit = ranges.find(([a, b]) => minute >= a && minute < b);
-  if (!hit) return null;
-  const day = startOfDay(now);
-  return [day + hit[0] * 60000, day + hit[1] * 60000];
+  const hit = parsePeriods(set.periods).ranges.find(([a, b]) => minute >= a && minute < b);
+  return hit ? limitWindowStart(now, 'day') + hit[1] * 60000 : null;
 }
 
 const hasPeriods = (set: BlockSet) => parsePeriods(set.periods).ranges.length > 0;
@@ -240,7 +233,7 @@ export function addUsage(
 /** Does time spent right now count against this set's allowance? */
 export function countsTowardLimit(set: BlockSet, now: number): boolean {
   if (!set.enabled || !(set.limitMinutes > 0) || !dayActive(set, now)) return false;
-  if (set.limitWithinPeriods && hasPeriods(set)) return !!currentPeriod(set, now);
+  if (set.limitWithinPeriods && hasPeriods(set)) return !!periodEnd(set, now);
   return true;
 }
 
@@ -261,19 +254,19 @@ export function evaluate(
     return { blocked: true, reason: 'focus', until: focusUntil };
   if (!dayActive(set, now)) return free;
 
-  const period = currentPeriod(set, now);
+  const endsAt = periodEnd(set, now);
   const limited = set.limitMinutes > 0;
   const overLimit = limited && used >= set.limitMinutes * 60;
   const resetAt = limitWindowEnd(now, set.limitPeriod);
 
   if (limited && set.limitWithinPeriods && hasPeriods(set)) {
-    if (period && overLimit) {
-      return { blocked: true, reason: 'limit', until: Math.min(period[1], resetAt) };
+    if (endsAt && overLimit) {
+      return { blocked: true, reason: 'limit', until: Math.min(endsAt, resetAt) };
     }
     return free;
   }
 
-  if (period) return { blocked: true, reason: 'period', until: period[1] };
+  if (endsAt) return { blocked: true, reason: 'period', until: endsAt };
   if (overLimit) return { blocked: true, reason: 'limit', until: resetAt };
   return free;
 }
@@ -289,38 +282,14 @@ export function remainingAllowance(set: BlockSet, used: number): number | null {
 /** Id of the block set that "Block this site > Always" adds sites to. */
 export const QUICK_SET_ID = 'quick-block';
 
-/**
- * A timed block on one site, made from the right-click menu.
- * Subdomains are covered.
- */
-export function siteBlockFor(
-  domain: string,
-  siteBlocks: SiteBlocks | null | undefined,
-  now = Date.now()
-): { domain: string; until: number } | null {
-  const d = toDomain(domain);
-  let best: { domain: string; until: number } | null = null;
-  for (const [site, until] of Object.entries(siteBlocks || {})) {
-    if (until > now && hostMatches(d, site) && (!best || until > best.until))
-      best = { domain: site, until };
-  }
-  return best;
-}
-
 /** Drop the blocks that have run out. */
-export function activeSiteBlocks(
-  siteBlocks: SiteBlocks | null | undefined,
-  now = Date.now()
-): SiteBlocks {
-  return Object.fromEntries(Object.entries(siteBlocks || {}).filter(([, until]) => until > now));
+export function activeSiteBlocks(siteBlocks: SiteBlocks, now: number): SiteBlocks {
+  return Object.fromEntries(Object.entries(siteBlocks).filter(([, until]) => until > now));
 }
 
 /** Add a site to the always-blocked set, creating that set the first time. */
-export function addToQuickSet(
-  blockSets: readonly BlockSet[] | null | undefined,
-  domain: string
-): BlockSet[] {
-  const sets = [...(blockSets || [])];
+export function addToQuickSet(blockSets: readonly BlockSet[], domain: string): BlockSet[] {
+  const sets = [...blockSets];
   const index = sets.findIndex((set) => set.id === QUICK_SET_ID);
   if (index === -1) {
     sets.push({
@@ -332,10 +301,7 @@ export function addToQuickSet(
     return sets;
   }
   const set = sets[index]!;
-  // An exception for this exact site would defeat the point; drop it.
-  const sites = set.sites.filter((entry) => entry !== `+${domain}`);
-  if (!matchSite(domain, sites)) sites.push(domain);
-  sets[index] = { ...set, sites };
+  sets[index] = { ...set, sites: addSite(set.sites, domain) };
   return sets;
 }
 

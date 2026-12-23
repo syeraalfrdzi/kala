@@ -1,6 +1,5 @@
 body {
   width: 340px;
-  background: var(--surface-0);
 }
 .popup {
   padding: 14px 16px 12px;
@@ -28,11 +27,6 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
-.sub {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 .pill {
   font-size: 11px;
   padding: 2px 7px;
@@ -55,9 +49,6 @@ body {
   background: var(--good);
   margin-right: 5px;
   vertical-align: 1px;
-}
-.pill.paused::before {
-  content: none;
 }
 
 hr {
@@ -95,7 +86,8 @@ hr {
   background: var(--color-neutral);
   overflow: hidden;
 }
-.item .fill {
+.item .fill,
+.pomo-bar span {
   display: block;
   height: 100%;
   border-radius: 99px;
@@ -184,12 +176,6 @@ hr {
   overflow: hidden;
   margin-top: 8px;
 }
-.pomo-bar span {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: var(--series-1);
-}
 .pomo-bar.break span {
   background: var(--good);
 }
@@ -215,7 +201,8 @@ hr {
   gap: 8px;
   margin-top: 8px;
 }
-.pomo-lengths label {
+.pomo-lengths label,
+.pomo-sets label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -226,11 +213,6 @@ hr {
   align-items: center;
   gap: 4px 10px;
   margin-top: 8px;
-}
-.pomo-sets label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 .pomo-lengths input {
   width: 46px;

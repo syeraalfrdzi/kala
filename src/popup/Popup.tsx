@@ -1,23 +1,13 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { getByDateRange, getSettings, saveSettings } from '../lib/db.ts';
+import { useEffect, useState, useCallback } from 'react';
+import { addSite } from '../lib/blocksets.ts';
+import { getByDateRange, getSettings, saveSettings, withLimit } from '../lib/db.ts';
 import type { DayRow, Settings } from '../lib/db.ts';
-import type { ResponseFor, WorkerMessages, WorkerRequest } from '../lib/messages.ts';
+import { send } from '../lib/messages.ts';
+import type { WorkerMessages } from '../lib/messages.ts';
 import { dateKey, formatDuration } from '../lib/time.ts';
 import Pomodoro from './Pomodoro.tsx';
 
 type Current = WorkerMessages['getCurrent']['response'];
-
-const msg = <R extends WorkerRequest>(payload: R): Promise<ResponseFor<R> | null> =>
-  new Promise((resolve) => {
-    try {
-      chrome.runtime.sendMessage(payload, (res: ResponseFor<R> | undefined) => {
-        void chrome.runtime.lastError;
-        resolve(res || null);
-      });
-    } catch {
-      resolve(null);
-    }
-  });
 
 export default function Popup() {
   const [current, setCurrent] = useState<Current | null>(null);
@@ -25,11 +15,10 @@ export default function Popup() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [limitDraft, setLimitDraft] = useState('');
   const [showLimit, setShowLimit] = useState(false);
-  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
     const [res, rows, cfg] = await Promise.all([
-      msg({ type: 'getCurrent' }),
+      send({ type: 'getCurrent' }),
       getByDateRange(dateKey(), dateKey()),
       getSettings()
     ]);
@@ -40,15 +29,14 @@ export default function Popup() {
 
   useEffect(() => {
     refresh();
-    // The only timer in the whole extension, and it lives only while the popup
-    // is open: the number on screen has to tick, but the recording itself does
-    // not depend on it at all.
-    tick.current = setInterval(() => {
+    // These timers live only while the popup is open: the number on screen has
+    // to tick, but the recording itself does not depend on them at all.
+    const tick = setInterval(() => {
       setCurrent((c) => (c?.tracking ? { ...c, todaySeconds: c.todaySeconds + 1 } : c));
     }, 1000);
     const slow = setInterval(refresh, 15000);
     return () => {
-      clearInterval(tick.current!);
+      clearInterval(tick);
       clearInterval(slow);
     };
   }, [refresh]);
@@ -56,27 +44,30 @@ export default function Popup() {
   const domain = current?.tracking?.domain;
   const totalToday = today.reduce((sum, r) => sum + r.seconds, 0);
   const max = today[0]?.seconds || 1;
-  const limit = domain && settings?.limits?.[domain];
+  const limit = domain && settings?.limits[domain];
 
   async function excludeCurrent() {
     if (!domain || !settings) return;
-    const excludes = [...new Set([...settings.excludes, domain])];
-    await saveSettings({ excludes });
-    await msg({ type: 'settingsChanged' });
+    await saveSettings((s) => ({ excludes: addSite(s.excludes, domain) }));
+    await send({ type: 'settingsChanged' });
     refresh();
   }
 
   async function applyLimit() {
     if (!domain || !settings) return;
     const minutes = parseInt(limitDraft, 10);
-    const limits = { ...settings.limits };
-    if (minutes > 0) limits[domain] = minutes;
-    else delete limits[domain];
-    await saveSettings({ limits });
-    await msg({ type: 'settingsChanged' });
+    await saveSettings((s) => ({
+      limits: withLimit(s.limits, domain, minutes > 0 ? minutes : null)
+    }));
+    await send({ type: 'settingsChanged' });
     setShowLimit(false);
-    setLimitDraft('');
     refresh();
+  }
+
+  function toggleLimit() {
+    // Start from the current limit: saving an empty field removes it.
+    setLimitDraft(limit ? String(limit) : '');
+    setShowLimit((v) => !v);
   }
 
   return (
@@ -91,13 +82,13 @@ export default function Popup() {
       <div className="live">
         {domain ? formatDuration(current.todaySeconds) : formatDuration(totalToday)}
       </div>
-      <div className="sub">
+      <div className="tiny muted">
         {domain
           ? `today on ${domain}${limit ? ` — ${limit} min limit` : ''}`
           : 'total today across all sites'}
       </div>
 
-      <Pomodoro send={msg} />
+      <Pomodoro />
 
       <div className="spread tiny muted" style={{ marginBottom: 10 }}>
         <span>Today</span>
@@ -134,8 +125,9 @@ export default function Popup() {
             min="1"
             max="1440"
             autoFocus
-            placeholder={String(limit || 'minutes')}
+            placeholder="none"
             value={limitDraft}
+            onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setLimitDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && applyLimit()}
           />
@@ -150,7 +142,7 @@ export default function Popup() {
         <button className="primary" onClick={() => chrome.runtime.openOptionsPage()}>
           Stats
         </button>
-        <button disabled={!domain} onClick={() => setShowLimit((v) => !v)}>
+        <button disabled={!domain} onClick={toggleLimit}>
           {limit ? 'Edit limit' : 'Set limit'}
         </button>
         <button disabled={!domain} onClick={excludeCurrent} title="Stop tracking this domain">

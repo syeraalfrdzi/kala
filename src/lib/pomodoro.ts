@@ -41,14 +41,6 @@ export interface PomodoroSettings {
   pomoBlockSetIds?: unknown;
 }
 
-export interface AdvanceResult {
-  state: PomodoroState;
-  finished: PhaseOrIdle;
-  counted: boolean;
-}
-
-export const PHASES: Phase[] = ['focus', 'short', 'long'];
-
 export const PHASE_LABEL: Record<PhaseOrIdle, string> = {
   idle: 'Pomodoro',
   focus: 'Focus',
@@ -56,29 +48,27 @@ export const PHASE_LABEL: Record<PhaseOrIdle, string> = {
   long: 'Long break'
 };
 
-export const IDLE_STATE: Readonly<PomodoroState> = Object.freeze({
-  phase: 'idle',
-  paused: false,
-  endsAt: 0,
-  remainingMs: 0,
-  totalMs: 0,
-  done: 0,
-  blockSetIds: []
-});
+/** What each number setting accepts. The forms and the sanitiser below share it. */
+export const POMO_RANGE = {
+  focus: { min: 1, max: 180 },
+  short: { min: 1, max: 60 },
+  long: { min: 1, max: 120 },
+  every: { min: 2, max: 12 }
+};
 
-const clampInt = (value: unknown, min: number, max: number, fallback: number): number => {
+const clampInt = (value: unknown, range: { min: number; max: number }, fallback: number) => {
   const n = Math.round(Number(value));
   if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
+  return Math.min(range.max, Math.max(range.min, n));
 };
 
 /** Pull the pomodoro knobs out of the settings object, sanitised. */
 export function pomodoroConfig(settings: PomodoroSettings = {}): PomodoroConfig {
   return {
-    focusMin: clampInt(settings.pomoFocusMin, 1, 180, 25),
-    shortMin: clampInt(settings.pomoShortMin, 1, 60, 5),
-    longMin: clampInt(settings.pomoLongMin, 1, 120, 15),
-    longEvery: clampInt(settings.pomoLongEvery, 2, 12, 4),
+    focusMin: clampInt(settings.pomoFocusMin, POMO_RANGE.focus, 25),
+    shortMin: clampInt(settings.pomoShortMin, POMO_RANGE.short, 5),
+    longMin: clampInt(settings.pomoLongMin, POMO_RANGE.long, 15),
+    longEvery: clampInt(settings.pomoLongEvery, POMO_RANGE.every, 4),
     autoStart: settings.pomoAutoStart === true,
     blockSetIds: Array.isArray(settings.pomoBlockSetIds) ? settings.pomoBlockSetIds : []
   };
@@ -141,7 +131,15 @@ export function pause(state: PomodoroState, now: number = Date.now()): PomodoroS
 }
 
 export function reset(): PomodoroState {
-  return { ...IDLE_STATE };
+  return {
+    phase: 'idle',
+    paused: false,
+    endsAt: 0,
+    remainingMs: 0,
+    totalMs: 0,
+    done: 0,
+    blockSetIds: []
+  };
 }
 
 /**
@@ -157,22 +155,14 @@ export function advance(
   cfg: PomodoroConfig,
   now: number = Date.now(),
   { completed = true, running = true }: { completed?: boolean; running?: boolean } = {}
-): AdvanceResult {
-  if (state.phase === 'idle') return { state, finished: 'idle', counted: false };
+): PomodoroState {
+  if (state.phase === 'idle') return state;
   const sets = state.blockSetIds || []; // state saved before this field existed has none
+  if (state.phase !== 'focus') return begin('focus', cfg, now, state.done, running, sets);
 
-  if (state.phase === 'focus') {
-    const counted = completed;
-    const done = state.done + (counted ? 1 : 0);
-    const next = counted && done % cfg.longEvery === 0 ? 'long' : 'short';
-    return { state: begin(next, cfg, now, done, running, sets), finished: 'focus', counted };
-  }
-
-  return {
-    state: begin('focus', cfg, now, state.done, running, sets),
-    finished: state.phase,
-    counted: false
-  };
+  const done = state.done + (completed ? 1 : 0);
+  const next = completed && done % cfg.longEvery === 0 ? 'long' : 'short';
+  return begin(next, cfg, now, done, running, sets);
 }
 
 /** True when a running phase has reached its end. */

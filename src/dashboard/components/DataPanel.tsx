@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { exportAll, importAll, clearAll, getAllRows } from '../../lib/db.ts';
-import type { ImportMode, Settings } from '../../lib/db.ts';
-import { formatDuration } from '../../lib/time.ts';
+import type { ImportMode, Settings, SettingsChange } from '../../lib/db.ts';
+import { send } from '../../lib/messages.ts';
+import { dateKey, formatDuration } from '../../lib/time.ts';
 import { useDialog } from '../../ui/Dialog.tsx';
 
 function download(filename: string, text: string, type = 'application/json') {
@@ -13,28 +14,42 @@ function download(filename: string, text: string, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const stamp = () => new Date().toISOString().slice(0, 10);
-
-export interface DbStats {
-  rowCount: number;
-  domainCount: number;
-  firstDate: string | null;
-}
+/** Choices for "Delete old data automatically", in days. */
+const RETENTION: [number, string][] = [
+  [30, '30 days'],
+  [90, '90 days'],
+  [365, '1 year']
+];
 
 interface DataPanelProps {
   settings: Settings;
-  onChange: (patch: Partial<Settings>) => Promise<void>;
+  /** Goes up whenever the stored data may have changed. */
+  version: number;
+  onChange: (change: SettingsChange) => Promise<void>;
   onReload: () => void;
-  stats: DbStats;
 }
 
-export default function DataPanel({ settings, onChange, onReload, stats }: DataPanelProps) {
+export default function DataPanel({ settings, version, onChange, onReload }: DataPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
+  const [stats, setStats] = useState({ rows: '…', domains: '…', since: '…' });
   const ask = useDialog();
 
+  // About the whole database, whatever range is selected. Reading all of it
+  // gets slower as the history grows, so only this tab does it.
+  useEffect(() => {
+    getAllRows().then((rows) => {
+      const domainRows = rows.filter((r) => r.level === 'domain');
+      setStats({
+        rows: String(rows.length),
+        domains: String(new Set(domainRows.map((r) => r.domain)).size),
+        since: domainRows.map((r) => r.date).sort()[0] || '—'
+      });
+    });
+  }, [version]);
+
   async function doExportJson() {
-    download(`kala-${stamp()}.json`, JSON.stringify(await exportAll(), null, 2));
+    download(`kala-${dateKey()}.json`, JSON.stringify(await exportAll(), null, 2));
     setStatus('JSON file downloaded. Keep this as your backup.');
   }
 
@@ -49,7 +64,7 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
           .join(',')
       )
       .join('\n');
-    download(`kala-${stamp()}.csv`, head + body, 'text/csv');
+    download(`kala-${dateKey()}.csv`, head + body, 'text/csv');
     setStatus('CSV file downloaded.');
   }
 
@@ -82,6 +97,8 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
         return;
       }
       const n = await importAll(payload, mode);
+      // The file's settings are in place now; the worker still runs on the old ones.
+      if (mode === 'replace') await send({ type: 'settingsChanged' });
       setStatus(`${n} rows imported (${mode === 'merge' ? 'merged' : 'replaced'}).`);
       onReload();
     } catch (err) {
@@ -89,6 +106,23 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
     } finally {
       e.target.value = '';
     }
+  }
+
+  async function changeRetention(days: number) {
+    const current = settings.retentionDays;
+    // The worker deletes as soon as this is saved. A longer period, or
+    // "Keep forever", has nothing to delete and needs no question.
+    if (days && (!current || days < current)) {
+      const ok = await ask({
+        title: `Delete history older than ${RETENTION.find(([n]) => n === days)![1]}?`,
+        body: 'It is deleted now, and from then on once a day. This cannot be undone.',
+        confirmLabel: 'Delete old data',
+        tone: 'danger'
+      });
+      if (!ok) return;
+    }
+    await onChange({ retentionDays: days });
+    onReload();
   }
 
   async function doClear() {
@@ -114,8 +148,8 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
           your only backup.
         </p>
         <div className="row tiny muted">
-          <span>{stats.rowCount} rows</span>·<span>{stats.domainCount} domains</span>·
-          <span>since {stats.firstDate || '—'}</span>
+          <span>{stats.rows} rows</span>·<span>{stats.domains} domains</span>·
+          <span>since {stats.since}</span>
         </div>
       </section>
 
@@ -154,12 +188,14 @@ export default function DataPanel({ settings, onChange, onReload, stats }: DataP
             <select
               id="retention"
               value={settings.retentionDays}
-              onChange={(e) => onChange({ retentionDays: Number(e.target.value) })}
+              onChange={(e) => changeRetention(Number(e.target.value))}
             >
               <option value={0}>Keep forever</option>
-              <option value={30}>Older than 30 days</option>
-              <option value={90}>Older than 90 days</option>
-              <option value={365}>Older than 1 year</option>
+              {RETENTION.map(([days, label]) => (
+                <option key={days} value={days}>
+                  Older than {label}
+                </option>
+              ))}
             </select>
           </div>
         </div>

@@ -1,7 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { getByDateRange, getAllRows, getSettings, saveSettings, deleteDomain } from '../lib/db.ts';
+import { useEffect, useMemo, useState } from 'react';
+import { addSite } from '../lib/blocksets.ts';
+import {
+  getByDateRange,
+  getAllRows,
+  getSettings,
+  saveSettings,
+  deleteDomain,
+  withLimit
+} from '../lib/db.ts';
 import { dateKey, lastNDates, formatDuration, formatHour } from '../lib/time.ts';
-import type { DayRow, Settings } from '../lib/db.ts';
+import type { DayRow, Settings, SettingsChange } from '../lib/db.ts';
+import { send } from '../lib/messages.ts';
 import TopDomains from './components/TopDomains.tsx';
 import HourChart from './components/HourChart.tsx';
 import TrendChart from './components/TrendChart.tsx';
@@ -13,6 +22,8 @@ import BlockSetsPanel from './components/BlockSetsPanel.tsx';
 import { UNCATEGORIZED, categoryList } from '../lib/categories.ts';
 import { useDialog } from '../ui/Dialog.tsx';
 
+const TABS = ['overview', 'sites', 'blocking', 'settings', 'data'];
+
 const RANGES = [
   { id: 'today', label: 'Today', days: 1 },
   { id: '7', label: '7 days', days: 7 },
@@ -20,20 +31,11 @@ const RANGES = [
   { id: 'all', label: 'All time', days: 0 }
 ];
 
-const notifyWorker = (type: 'flushNow' | 'settingsChanged') => {
-  try {
-    chrome.runtime.sendMessage({ type }, () => void chrome.runtime.lastError);
-  } catch {
-    /* noop */
-  }
-};
-
 // "dashboard.html#sites/youtube.com" opens the Sites tab searching for that
 // site. The right-click menu's "Custom…" limit uses it.
 function readDeepLink() {
   const [tab, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const tabs = ['overview', 'sites', 'blocking', 'settings', 'data'];
-  return { tab: tabs.includes(tab) ? tab : 'overview', query: rest.join('/') };
+  return { tab: TABS.includes(tab) ? tab : 'overview', query: rest.join('/') };
 }
 
 export default function App() {
@@ -41,41 +43,57 @@ export default function App() {
   const [rangeId, setRangeId] = useState(deepLink.query ? 'today' : '7');
   const [tab, setTab] = useState(deepLink.tab);
   const [rows, setRows] = useState<DayRow[]>([]);
-  const [todayRows, setTodayRows] = useState<DayRow[]>([]);
-  const [allRows, setAllRows] = useState<DayRow[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** The range `rows` belongs to; the selected one is still loading when they differ. */
+  const [shown, setShown] = useState<(typeof RANGES)[number]>();
+  const [version, setVersion] = useState(0);
   const ask = useDialog();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const range = RANGES.find((r) => r.id === rangeId)!;
-    // The whole database is loaded too: the Data tab describes all of it,
-    // whatever range is selected.
-    const [data, today, cfg, all] = await Promise.all([
-      range.days ? getByDateRange(lastNDates(range.days)[0], dateKey()) : null,
-      getByDateRange(dateKey(), dateKey()),
-      getSettings(),
-      getAllRows()
-    ]);
-    setRows(data || all);
-    setTodayRows(today);
-    setAllRows(all);
-    setSettings(cfg);
-    setLoading(false);
-  }, [rangeId]);
+  const range = RANGES.find((r) => r.id === rangeId)!;
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const reload = () => setVersion((v) => v + 1);
 
-  // Ask the service worker to close the slice in progress, so the numbers on
-  // screen are not a minute behind reality.
+  // Read only the selected range: the whole history keeps growing. "All time"
+  // is the slow one, so a read the user has moved on from is dropped.
   useEffect(() => {
-    notifyWorker('flushNow');
+    let current = true;
+    (async () => {
+      const data = await (range.days
+        ? getByDateRange(lastNDates(range.days)[0], dateKey())
+        : getAllRows());
+      // Read last, so a setting changed during a slow read is not undone on screen.
+      const cfg = await getSettings();
+      if (!current) return;
+      setRows(data);
+      setSettings(cfg);
+      setShown(range);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [range, version]);
+
+  // Ask the service worker to close the slice in progress and read again, so
+  // the numbers are not a minute behind. Also on every return to this page:
+  // "Stats" in the popup brings an open dashboard back instead of loading it.
+  // Another tab hides the page, another window or the popup only takes its focus.
+  useEffect(() => {
+    const refresh = async () => {
+      if (document.hidden) return;
+      await send({ type: 'flushNow' });
+      reload();
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
 
   const view = useMemo(() => {
+    const today = dateKey();
     const domainRows = rows.filter((r) => r.level === 'domain');
     const pathRows = rows.filter((r) => r.level === 'path');
 
@@ -89,12 +107,8 @@ export default function App() {
       };
       cur.seconds += r.seconds;
       cur.sessions += r.sessions;
+      if (r.date === today) cur.todaySeconds = r.seconds;
       byDomain.set(r.domain, cur);
-    }
-    for (const r of todayRows) {
-      if (r.level !== 'domain') continue;
-      const cur = byDomain.get(r.domain);
-      if (cur) cur.todaySeconds = r.seconds;
     }
 
     const paths: Record<string, PathSummary[]> = {};
@@ -126,7 +140,6 @@ export default function App() {
     for (const r of domainRows) {
       perDate.set(r.date, (perDate.get(r.date) || 0) + r.seconds);
     }
-    const range = RANGES.find((x) => x.id === rangeId)!;
     const dates = range.days ? lastNDates(range.days) : [...perDate.keys()].sort();
     const trend = dates.map((d) => ({ date: d, seconds: perDate.get(d) || 0 }));
 
@@ -145,22 +158,12 @@ export default function App() {
       activeDays,
       peakHour: byHour.indexOf(Math.max(...byHour))
     };
-  }, [rows, todayRows, rangeId]);
+  }, [rows, range]);
 
-  // Stats for the Data tab: always the whole database, not the range.
-  const dbStats = useMemo(() => {
-    const domainRows = allRows.filter((r) => r.level === 'domain');
-    return {
-      rowCount: allRows.length,
-      domainCount: new Set(domainRows.map((r) => r.domain)).size,
-      firstDate: domainRows.length ? domainRows.map((r) => r.date).sort()[0] : null
-    };
-  }, [allRows]);
-
-  async function patchSettings(patch: Partial<Settings>) {
-    const next = await saveSettings(patch);
-    setSettings(next);
-    notifyWorker('settingsChanged');
+  /** Resolves once the worker has applied the change, which may delete old data. */
+  async function patchSettings(change: SettingsChange) {
+    setSettings(await saveSettings(change));
+    await send({ type: 'settingsChanged' });
   }
 
   async function handleDelete(domain: string) {
@@ -172,32 +175,27 @@ export default function App() {
     });
     if (!ok) return;
     await deleteDomain(domain);
-    load();
+    reload();
   }
 
   async function handleExclude(domain: string) {
-    await patchSettings({
-      excludes: [...new Set([...settings!.excludes, domain])]
-    });
+    await patchSettings((s) => ({ excludes: addSite(s.excludes, domain) }));
   }
 
   async function handleSetCategory(domain: string, name: string) {
     // Always store the choice, "Uncategorized" included, so that it can
     // override a built-in guess.
-    const categories = { ...settings!.categories, [domain]: name };
-    const known = categoryList(settings!);
-    const customCategories =
-      name === UNCATEGORIZED || known.includes(name)
-        ? settings!.customCategories
-        : [...settings!.customCategories, name];
-    await patchSettings({ categories, customCategories });
+    await patchSettings((s) => ({
+      categories: { ...s.categories, [domain]: name },
+      customCategories:
+        name === UNCATEGORIZED || categoryList(s).includes(name)
+          ? s.customCategories
+          : [...s.customCategories, name]
+    }));
   }
 
   async function handleSetLimit(domain: string, minutes: number | null) {
-    const limits = { ...settings!.limits };
-    if (minutes) limits[domain] = minutes;
-    else delete limits[domain];
-    await patchSettings({ limits });
+    await patchSettings((s) => ({ limits: withLimit(s.limits, domain, minutes) }));
   }
 
   if (!settings)
@@ -207,7 +205,6 @@ export default function App() {
       </div>
     );
 
-  const rangeLabel = RANGES.find((r) => r.id === rangeId)!.label.toLowerCase();
   const avgSession = view.totalSessions ? view.totalSeconds / view.totalSessions : 0;
   const avgDay = view.activeDays ? view.totalSeconds / view.activeDays : 0;
   const hasData = view.totalSeconds > 0;
@@ -231,14 +228,14 @@ export default function App() {
       </header>
 
       <div className="tabs" role="tablist">
-        {['overview', 'sites', 'blocking', 'settings', 'data'].map((t) => (
+        {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>
 
-      {loading && <p className="muted tiny">Loading…</p>}
+      {shown !== range && <p className="muted tiny">Loading…</p>}
 
       {tab === 'overview' && (
         <>
@@ -246,7 +243,7 @@ export default function App() {
             <div className="card kpi">
               <div className="label">Total time</div>
               <div className="value">{formatDuration(view.totalSeconds)}</div>
-              <div className="foot">{rangeLabel}</div>
+              <div className="foot">{range.label.toLowerCase()}</div>
             </div>
             <div className="card kpi">
               <div className="label">Average per active day</div>
@@ -313,7 +310,6 @@ export default function App() {
           <DomainTable
             domains={view.domains}
             paths={view.paths}
-            limits={settings.limits}
             settings={settings}
             initialQuery={deepLink.query}
             onSetCategory={handleSetCategory}
@@ -329,7 +325,12 @@ export default function App() {
       {tab === 'settings' && <SettingsPanel settings={settings} onChange={patchSettings} />}
 
       {tab === 'data' && (
-        <DataPanel settings={settings} onChange={patchSettings} onReload={load} stats={dbStats} />
+        <DataPanel
+          settings={settings}
+          version={version}
+          onChange={patchSettings}
+          onReload={reload}
+        />
       )}
     </div>
   );

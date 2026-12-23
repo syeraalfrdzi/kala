@@ -117,20 +117,15 @@ const BUILTIN_BY_DOMAIN = new Map<string, string>(
 );
 
 /** "a.b.example.com" -> ["a.b.example.com", "b.example.com", "example.com"]. */
-function candidates(domain: string | null | undefined): string[] {
-  const parts = String(domain || '')
-    .toLowerCase()
-    .split('.');
+function candidates(domain: string): string[] {
+  const parts = domain.toLowerCase().split('.');
   const out: string[] = [];
   for (let i = 0; i < parts.length - 1; i++) out.push(parts.slice(i).join('.'));
-  return out.length ? out : [String(domain || '').toLowerCase()];
+  return out.length ? out : [domain.toLowerCase()];
 }
 
 /** The category of a domain. */
-export function categoryOf(
-  domain: string | null | undefined,
-  overrides: CategoryOverrides = {}
-): string {
+export function categoryOf(domain: string, overrides: CategoryOverrides = {}): string {
   const tries = candidates(domain);
   for (const d of tries) if (overrides[d]) return overrides[d];
   for (const d of tries) if (BUILTIN_BY_DOMAIN.has(d)) return BUILTIN_BY_DOMAIN.get(d)!;
@@ -163,13 +158,10 @@ export function cleanCategoryName(raw: string | null | undefined): string {
  * of its page paths, case-insensitively. Every word must match something.
  */
 export function matchesSearch(
-  query: string | null | undefined,
+  query: string,
   { domain, category, paths = [] }: SearchTarget
 ): boolean {
-  const words = String(query || '')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const haystack = [domain, category, ...paths].join(' ').toLowerCase();
   return words.every((w) => haystack.includes(w));

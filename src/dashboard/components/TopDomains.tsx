@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Tooltip from './Tooltip.tsx';
 import type { TooltipData } from './Tooltip.tsx';
 import { formatDuration } from '../../lib/time.ts';
@@ -7,26 +7,21 @@ import useWidth from './useWidth.ts';
 const ROW_H = 34;
 const BAR_H = 16;
 const VALUE_W = 76;
+const MAX_ROWS = 8;
 
 export interface TopDomainRow {
-  id?: string;
   domain: string;
   seconds: number;
   sessions: number;
   dim?: boolean;
 }
 
-interface TopDomainsProps {
-  rows: TopDomainRow[];
-  limit?: number;
-}
-
 /** Horizontal bars: magnitude compared across domains, one series. */
-export default function TopDomains({ rows, limit = 8 }: TopDomainsProps) {
+export default function TopDomains({ rows }: { rows: TopDomainRow[] }) {
   const [tip, setTip] = useState<TooltipData | null>(null);
   const [wrapRef, width] = useWidth();
-  const data = rows.slice(0, limit);
-  const rest = rows.slice(limit);
+  const data = rows.slice(0, MAX_ROWS);
+  const rest = rows.slice(MAX_ROWS);
   const other = rest.reduce((s, r) => s + r.seconds, 0);
   // Categorical colour slots run out at eight; the rest folds into "Other"
   // rather than getting a newly generated hue.
@@ -35,7 +30,6 @@ export default function TopDomains({ rows, limit = 8 }: TopDomainsProps) {
       ? [
           ...data,
           {
-            id: '__other',
             domain: `Other (${rest.length} sites)`,
             seconds: other,
             sessions: 0,
@@ -69,7 +63,7 @@ export default function TopDomains({ rows, limit = 8 }: TopDomainsProps) {
           const y = i * ROW_H;
           const w = Math.max(3, (d.seconds / max) * plotW);
           return (
-            <g key={d.id}>
+            <g key={d.domain}>
               <text className="axis label" x={LABEL_W - 10} y={y + BAR_H / 2 + 5} textAnchor="end">
                 {d.domain.length > maxChars ? d.domain.slice(0, maxChars - 1) + '…' : d.domain}
               </text>

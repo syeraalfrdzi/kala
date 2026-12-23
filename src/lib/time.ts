@@ -7,14 +7,14 @@ export function dateKey(ts: number = Date.now()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function hourOf(ts: number = Date.now()): number {
+export function hourOf(ts: number): number {
   return new Date(ts).getHours();
 }
 
 /** The last n dates, oldest first. */
-export function lastNDates(n: number, from: number = Date.now()): string[] {
+export function lastNDates(n: number): string[] {
   const out: string[] = [];
-  const base = new Date(from);
+  const base = new Date();
   base.setHours(12, 0, 0, 0); // avoid DST drift
   for (let i = n - 1; i >= 0; i--) {
     const d = new Date(base);

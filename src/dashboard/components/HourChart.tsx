@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Tooltip from './Tooltip.tsx';
 import type { TooltipData } from './Tooltip.tsx';
 import { formatDuration, formatHour } from '../../lib/time.ts';
@@ -50,16 +50,7 @@ export default function HourChart({ byHour }: { byHour: number[] }) {
                 }
                 onMouseLeave={() => setTip(null)}
               />
-              {bh > 0 && (
-                <rect
-                  className={`mark${v === max ? '' : ''}`}
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={bh}
-                  rx="4"
-                />
-              )}
+              {bh > 0 && <rect className="mark" x={x} y={y} width={barW} height={bh} rx="4" />}
             </g>
           );
         })}

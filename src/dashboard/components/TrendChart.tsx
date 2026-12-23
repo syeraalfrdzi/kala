@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import Tooltip from './Tooltip.tsx';
 import type { TooltipData } from './Tooltip.tsx';
 import { formatDuration, formatDateLabel } from '../../lib/time.ts';
@@ -13,7 +13,6 @@ export interface TrendPoint {
 export default function TrendChart({ series }: { series: TrendPoint[] }) {
   const [tip, setTip] = useState<TooltipData | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
   const [wrapRef, W] = useWidth(960);
 
   // "All time" on an empty database has no days at all, and a path cannot
@@ -38,10 +37,10 @@ export default function TrendChart({ series }: { series: TrendPoint[] }) {
 
   const line = series.map((d, i) => `${i ? 'L' : 'M'}${xOf(i)},${yOf(d.seconds)}`).join(' ');
   const area = `${line} L${xOf(n - 1)},${PAD_T + plotH} L${xOf(0)},${PAD_T + plotH} Z`;
-  const avg = series.reduce((s, d) => s + d.seconds, 0) / Math.max(1, n);
+  const avg = series.reduce((s, d) => s + d.seconds, 0) / n;
 
   function onMove(e: React.MouseEvent<SVGSVGElement>) {
-    const rect = svgRef.current!.getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
     const rel = ((e.clientX - rect.left) / rect.width) * W;
     const i = Math.max(0, Math.min(n - 1, Math.round(((rel - PAD_L) / plotW) * (n - 1))));
     setHover(i);
@@ -56,7 +55,6 @@ export default function TrendChart({ series }: { series: TrendPoint[] }) {
   return (
     <div ref={wrapRef}>
       <svg
-        ref={svgRef}
         className="chart"
         width={W}
         height={H}

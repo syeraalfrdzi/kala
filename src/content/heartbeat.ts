@@ -7,55 +7,50 @@
 //
 // It deliberately reads no page content, touches no forms, and sends no URLs.
 
-import type { WorkerMessages } from '../lib/messages.ts';
+import { MEDIA_PING_MS, send } from '../lib/messages.ts';
 
 (() => {
-  const PING_MS = 10000;
-  let lastSent: boolean | null = null;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let lastSent: boolean | undefined; // what the worker was last told
+
+  const isPlaying = (el: HTMLMediaElement): boolean =>
+    !el.paused && !el.ended && el.readyState > 2 && el.currentTime > 0;
+
+  /** The video in Picture-in-Picture. Inside a web component, the page only shows its host. */
+  function pipVideo(): HTMLVideoElement | null {
+    let el = document.pictureInPictureElement;
+    while (el && !(el instanceof HTMLVideoElement)) {
+      const root = chrome.dom.openOrClosedShadowRoot(el as HTMLElement);
+      el = root?.pictureInPictureElement ?? null;
+    }
+    return el;
+  }
 
   function isMediaPlaying(): boolean {
     const media = document.querySelectorAll<HTMLMediaElement>('video, audio');
     for (const el of media) {
       // Muted autoplay or looping background videos are decoration, not
       // something being watched, so they do not keep the clock running.
-      if (el.muted || el.volume === 0) continue;
-      if (!el.paused && !el.ended && el.readyState > 2 && el.currentTime > 0) return true;
+      if (!el.muted && el.volume > 0 && isPlaying(el)) return true;
     }
-    // Picture-in-Picture still counts even when the tab is not visible.
-    if (document.pictureInPictureElement) return true;
-    return false;
+    // Picture-in-Picture was opened on purpose, so it counts even when muted.
+    const pip = pipVideo();
+    return !!pip && isPlaying(pip);
   }
 
-  function send(force = false): void {
+  /** Tell the worker when playback starts or stops; `repeat` also repeats "playing". */
+  function report(repeat = false): void {
     const playing = isMediaPlaying();
-    if (!force && playing === lastSent) return;
+    if (playing === lastSent && !(repeat && playing)) return;
     lastSent = playing;
-    try {
-      const message: WorkerMessages['heartbeat']['request'] = {
-        type: 'heartbeat',
-        mediaPlaying: playing
-      };
-      chrome.runtime.sendMessage(message, () => {
-        void chrome.runtime.lastError; // worker asleep: ignore
-      });
-    } catch {
-      /* extension context invalidated */
-    }
+    send({ type: 'heartbeat', mediaPlaying: playing });
   }
 
-  function tick(): void {
-    // Re-send periodically so the "playing" signal never goes stale.
-    send(lastSent === true);
-  }
-
-  // Media events catch changes instantly; the timer keeps the signal fresh.
+  // Media events catch changes instantly; repeating keeps "playing" from going stale.
   for (const evt of ['play', 'pause', 'ended', 'emptied', 'volumechange']) {
-    document.addEventListener(evt, () => send(true), true);
+    document.addEventListener(evt, () => report(), true);
   }
-  document.addEventListener('visibilitychange', () => send(true));
-
-  timer = setInterval(tick, PING_MS);
+  document.addEventListener('visibilitychange', () => report(true));
+  const timer = setInterval(() => report(true), MEDIA_PING_MS);
   window.addEventListener('pagehide', () => clearInterval(timer));
-  send(true);
+  report();
 })();

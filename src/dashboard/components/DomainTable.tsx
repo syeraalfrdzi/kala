@@ -38,7 +38,6 @@ export interface PathSummary {
 interface DomainTableProps {
   domains: DomainSummary[];
   paths: Record<string, PathSummary[]>;
-  limits: Settings['limits'];
   settings: Settings;
   initialQuery?: string;
   onDelete: (domain: string) => void;
@@ -54,7 +53,6 @@ interface DomainTableProps {
 export default function DomainTable({
   domains,
   paths,
-  limits,
   settings,
   initialQuery = '',
   onDelete,
@@ -69,6 +67,7 @@ export default function DomainTable({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const ask = useDialog();
+  const { limits } = settings;
   const [filter, setFilter] = useState<string | null>(null); // category name, or null for all
 
   const names = useMemo(() => categoryList(settings), [settings]);
@@ -218,7 +217,7 @@ export default function DomainTable({
                 <React.Fragment key={d.domain}>
                   <tr>
                     <td>
-                      <span className="tdname">
+                      <span className="row">
                         <span className={`swatch tone-${toneOf(d.category, names)}`} />
                         <button
                           className="ghost"

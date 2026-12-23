@@ -22,7 +22,7 @@ import React, {
 // It is built on <dialog>.showModal(), which already traps focus, closes on
 // Escape, and makes the rest of the page inert.
 
-export type DialogTone = 'primary' | 'danger' | 'plain';
+export type DialogTone = 'primary' | 'danger';
 
 export interface DialogButton<V = unknown> {
   label: string;
@@ -34,7 +34,6 @@ export interface DialogInput {
   label: string;
   placeholder?: string;
   maxLength?: number;
-  initial?: string;
 }
 
 export interface DialogOptions<V = unknown> {
@@ -43,7 +42,6 @@ export interface DialogOptions<V = unknown> {
   input?: DialogInput;
   buttons?: DialogButton<V>[];
   confirmLabel?: string;
-  cancelLabel?: string;
   tone?: DialogTone;
 }
 
@@ -104,14 +102,13 @@ function Dialog({
   input,
   buttons,
   confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
   tone = 'primary',
   onClose
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const bodyId = useId();
-  const [text, setText] = useState(input?.initial || '');
+  const [text, setText] = useState('');
 
   useEffect(() => {
     const el = ref.current;
@@ -169,15 +166,13 @@ function Dialog({
 
         <div className="dialog-actions">
           <button type="button" autoFocus={!input} onClick={() => onClose(null)}>
-            {cancelLabel}
+            Cancel
           </button>
           {actions.map((button, i) => (
             <button
               key={button.label}
               type={i === 0 && input ? 'submit' : 'button'}
-              className={
-                button.tone === 'danger' ? 'danger solid' : button.tone === 'plain' ? '' : 'primary'
-              }
+              className={button.tone === 'danger' ? 'danger solid' : 'primary'}
               disabled={blocked}
               onClick={i === 0 && input ? undefined : () => onClose(valueOf(button))}
             >

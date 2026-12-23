@@ -1,23 +1,11 @@
 // Block sets: the pure rules first, then the service worker path end to end
 // against a fake chrome API (schedule, allowance, exception, lockdown, focus).
-import 'fake-indexeddb/auto';
 import assert from 'node:assert/strict';
 import type { BlockSet } from '../src/lib/blocksets.ts';
-import type { ResponseFor, WorkerRequest } from '../src/lib/messages.ts';
-
-const MIN = 60 * 1000;
-
-let pass = 0;
-const t = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
-  try {
-    await fn();
-    pass++;
-    console.log('  ok  ', name);
-  } catch (e) {
-    console.error('  FAIL', name, '\n       ', (e as Error).message);
-    process.exitCode = 1;
-  }
-};
+import type { ResponseFor } from '../src/lib/messages.ts';
+import { MIN, browse, fake, fire, send } from './fake-chrome.ts';
+import type { FakeTab } from './fake-chrome.ts';
+import { report, t } from './harness.ts';
 
 /* ------------------------------------------------------------- pure rules */
 
@@ -48,6 +36,27 @@ await t('subdomains match, look-alikes do not, exceptions win', async () => {
   assert.ok(!bs.matchSite('notreddit.com', sites));
   assert.ok(bs.matchSite('anything.org', ['*', '+wikipedia.org']));
   assert.ok(!bs.matchSite('en.wikipedia.org', ['*', '+wikipedia.org']));
+});
+
+await t('ports and non-ASCII names match, in lists saved by older versions too', async () => {
+  assert.deepEqual(bs.parseSites('localhost:3000 +münchen.de:80'), [
+    'localhost',
+    '+xn--mnchen-3ya.de'
+  ]);
+  assert.ok(bs.matchSite('localhost', ['localhost:3000']));
+  assert.ok(bs.matchSite('www.xn--mnchen-3ya.de', ['münchen.de']));
+  assert.ok(!bs.matchSite('xn--mnchen-3ya.de', ['*', '+münchen.de']));
+  assert.ok(bs.matchSite('example.com', ['www.example.com']));
+  const localFiles = 'file:// (local files)'; // not a host, but tracked and ignorable
+  assert.ok(bs.matchSite(localFiles, [localFiles]));
+});
+
+await t('adding a site drops its own exception and never repeats it', async () => {
+  assert.deepEqual(bs.addSite(['*', '+a.com'], 'a.com'), ['*']);
+  assert.deepEqual(bs.addSite(['a.com'], 'm.a.com'), ['a.com'], 'covered already');
+  const parentException = bs.addSite(['b.com', '+a.com'], 'm.a.com');
+  assert.deepEqual(parentException, ['b.com', '+a.com', 'm.a.com']);
+  assert.deepEqual(bs.addSite(parentException, 'm.a.com'), parentException);
 });
 
 await t('periods parse, normalise, and reject nonsense', async () => {
@@ -107,138 +116,17 @@ await t('the week window starts on Monday', async () => {
   assert.equal(bs.limitWindowEnd(Date.now(), 'week') - start.getTime() > 6 * 24 * 60 * MIN, true);
 });
 
-/* ------------------------------------------------------------ fake chrome */
+/* ---------------------------------------------------------- worker setup */
 
-type Listener = (...args: unknown[]) => unknown;
-/** A fake chrome event: just enough for `addListener`. */
-interface FakeEvent {
-  addListener: (fn: Listener) => void;
-}
-/** The slice of chrome.tabs.Tab these tests read. */
-interface FakeTab {
-  id: number;
-  url: string;
-  active: boolean;
-  audible: boolean;
-}
-/** The slice of a notification these tests read. */
-interface FakeNotification {
-  title: string;
-  message: string;
-}
-/** What the worker passes to chrome.alarms.create (a one-shot or a repeating alarm). */
-interface FakeAlarmInfo {
-  when?: number;
-  periodInMinutes?: number;
-}
-
-const L: Record<string, Listener[]> = {};
-const on = (name: string): FakeEvent => ({
-  addListener: (fn) => {
-    (L[name] ||= []).push(fn);
-  }
-});
-const fire = async (name: string, ...args: unknown[]): Promise<void> => {
-  for (const fn of L[name] || []) await fn(...args);
-};
-
-let now = at(8, 0);
-const realNow = Date.now;
-Date.now = () => now;
-
-const sessionStore: Record<string, unknown> = {};
-const alarms: Record<string, FakeAlarmInfo> = {};
-const tabUpdates: { id: number; url: string }[] = [];
-const menus: chrome.contextMenus.CreateProperties[] = [];
-const created: string[] = [];
-const notes: FakeNotification[] = [];
-let tabs: FakeTab[] = [];
+fake.now = at(8, 0);
 const open = (id: number, url: string): FakeTab => {
   const tab = { id, url, active: id === 1, audible: false };
-  tabs.push(tab);
+  fake.tabs.push(tab);
   return tab;
 };
-
-const fakeChrome = {
-  storage: {
-    session: {
-      get: async (keys: string[]) =>
-        Object.fromEntries(
-          keys.filter((x) => x in sessionStore).map((x) => [x, structuredClone(sessionStore[x])])
-        ),
-      set: async (obj: Record<string, unknown>) => {
-        Object.assign(sessionStore, structuredClone(obj));
-      }
-    }
-  },
-  tabs: {
-    query: async (q: { active?: boolean }) =>
-      q.active ? tabs.filter((x) => x.active).slice(0, 1) : [...tabs],
-    create: async (props: { url: string }) => {
-      created.push(props.url);
-    },
-    update: async (id: number, props: { url: string }) => {
-      tabUpdates.push({ id, url: props.url });
-      const tab = tabs.find((x) => x.id === id);
-      if (tab) tab.url = props.url;
-      await fire('tabs.onUpdated', id, { url: props.url }, tab);
-    },
-    onActivated: on('tabs.onActivated'),
-    onUpdated: on('tabs.onUpdated'),
-    onRemoved: on('tabs.onRemoved')
-  },
-  windows: {
-    WINDOW_ID_NONE: -1,
-    getLastFocused: async () => ({ focused: true }),
-    onFocusChanged: on('windows.onFocusChanged')
-  },
-  idle: { setDetectionInterval: () => {}, onStateChanged: on('idle.onStateChanged') },
-  alarms: {
-    create: async (name: string, info: FakeAlarmInfo) => {
-      alarms[name] = info;
-    },
-    clear: async (name: string) => {
-      delete alarms[name];
-    },
-    get: async (name: string) => alarms[name],
-    onAlarm: on('alarms.onAlarm')
-  },
-  action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
-  notifications: { create: (o: FakeNotification) => notes.push(o) },
-  contextMenus: {
-    removeAll: (cb?: () => void) => {
-      menus.length = 0;
-      cb?.();
-    },
-    create: (props: chrome.contextMenus.CreateProperties, cb?: () => void) => {
-      menus.push(props);
-      cb?.();
-    },
-    onClicked: on('contextMenus.onClicked')
-  },
-  runtime: {
-    getURL: (p: string) => `chrome-extension://fake/${p}`,
-    onInstalled: on('runtime.onInstalled'),
-    onStartup: on('runtime.onStartup'),
-    onMessage: on('runtime.onMessage')
-  }
-};
-
-// The fake is deliberately partial, so it is only trusted as `typeof chrome` here.
-globalThis.chrome = fakeChrome as unknown as typeof chrome;
-
-const send = <R extends WorkerRequest>(msg: R) =>
-  new Promise<ResponseFor<R>>((res) => fire('runtime.onMessage', msg, {}, res));
 const blockedParams = (tab: FakeTab): URLSearchParams => new URL(tab.url).searchParams;
 const isBlocked = (tab: FakeTab): boolean => tab.url.includes('blocked.html');
 
-/** Move the clock forward a minute at a time, firing the flush alarm. */
-async function browse(minutes: number): Promise<void> {
-  for (let i = 0; i < minutes; i++) {
-    now += MIN;
-    await fire('alarms.onAlarm', { name: 'dst-flush' });
-  }
-}
 /** Put a tab back on a real page, as if the user navigated there. */
 async function visit(tab: FakeTab, url: string): Promise<void> {
   tab.url = url;
@@ -281,7 +169,7 @@ await fire('runtime.onInstalled');
 
 await t('nothing is blocked before the period starts', async () => {
   await browse(1); // 08:01
-  assert.equal(tabUpdates.length, 0);
+  assert.equal(fake.tabUpdates.length, 0);
 });
 
 await t('the allowance is charged while browsing and blocks when spent', async () => {
@@ -299,14 +187,25 @@ await t('the allowance is charged while browsing and blocks when spent', async (
 });
 
 await t('going back to a blocked site is stopped on navigation', async () => {
-  const before = tabUpdates.length;
+  const before = fake.tabUpdates.length;
   await visit(yt, 'https://youtube.com/feed');
-  assert.equal(tabUpdates.length, before + 1);
+  assert.equal(fake.tabUpdates.length, before + 1);
   assert.ok(isBlocked(yt));
 });
 
+await t('leaving a tracked page for a blocked site redirects the tab once', async () => {
+  await visit(yt, 'https://tracked.example/');
+  fake.now += 5000; // long enough for the sync to save a slice and enforce the sets itself
+  const before = fake.tabUpdates.length;
+  yt.url = 'https://youtube.com/feed';
+  // Chrome hands listeners a copy of the tab: after a redirect it still shows the old address.
+  await fire('tabs.onUpdated', yt.id, { url: yt.url }, { ...yt });
+  assert.ok(isBlocked(yt));
+  assert.equal(fake.tabUpdates.length, before + 1);
+});
+
 await t('the allowance comes back in the next hour', async () => {
-  now = at(9, 0);
+  fake.now = at(9, 0);
   await visit(yt, 'https://youtube.com/feed');
   assert.ok(!isBlocked(yt));
   const res = await send({ type: 'blockStatus' });
@@ -326,7 +225,7 @@ await t('a period that begins redirects open tabs, but not the exception', async
 
 await t('lockdown blocks at once and cannot be shortened', async () => {
   const res = (await send({ type: 'lockdown', setId: 'video', minutes: 30 })) as LockdownGranted;
-  assert.equal(res.until, now + 30 * MIN);
+  assert.equal(res.until, fake.now + 30 * MIN);
   assert.ok(isBlocked(yt));
   assert.equal(blockedParams(yt).get('r'), 'lockdown');
   const again = (await send({ type: 'lockdown', setId: 'video', minutes: 5 })) as LockdownGranted;
@@ -363,7 +262,7 @@ const click = (menuItemId: string, tab: Pick<FakeTab, 'id' | 'url'>) =>
   fire('contextMenus.onClicked', { menuItemId, pageUrl: tab.url }, tab);
 
 await t('installing registers the block and limit menus on web pages only', async () => {
-  const ids = menus.map((m) => m.id);
+  const ids = fake.menus.map((m) => m.id);
   for (const id of [
     'block',
     'block:30',
@@ -376,8 +275,8 @@ await t('installing registers the block and limit menus on web pages only', asyn
   ]) {
     assert.ok(ids.includes(id), id);
   }
-  assert.ok(menus.every((m) => m.documentUrlPatterns!.join() === 'http://*/*,https://*/*'));
-  assert.equal(menus.find((m) => m.id === 'block:30')!.parentId, 'block');
+  assert.ok(fake.menus.every((m) => m.documentUrlPatterns!.join() === 'http://*/*,https://*/*'));
+  assert.equal(fake.menus.find((m) => m.id === 'block:30')!.parentId, 'block');
 });
 
 await t('"Block this site > 1 hour" blocks that site, subdomains included', async () => {
@@ -385,21 +284,29 @@ await t('"Block this site > 1 hour" blocks that site, subdomains included', asyn
   await click('block:60', wiki);
   assert.ok(isBlocked(wiki));
   assert.equal(blockedParams(wiki).get('r'), 'site');
-  assert.equal(Number(blockedParams(wiki).get('t')), now + 60 * MIN);
-  assert.match(notes.at(-1)!.title, /Blocked: en\.wikipedia\.org/);
+  assert.equal(Number(blockedParams(wiki).get('t')), fake.now + 60 * MIN);
+  assert.match(fake.notifications.at(-1)!.title, /Blocked: en\.wikipedia\.org/);
   const res = await send({ type: 'blockStatus' });
-  assert.equal(res.siteBlocks['en.wikipedia.org'], now + 60 * MIN);
+  assert.equal(res.siteBlocks['en.wikipedia.org'], fake.now + 60 * MIN);
 
   // A shorter block afterwards does not shorten it, and it lapses on time.
   await visit(wiki, 'https://en.wikipedia.org/wiki/Butter');
   await click('block:30', wiki);
   assert.equal(
     (await send({ type: 'blockStatus' })).siteBlocks['en.wikipedia.org'],
-    now + 60 * MIN
+    fake.now + 60 * MIN
   );
-  now += 61 * MIN;
+  fake.now += 61 * MIN;
   await visit(wiki, 'https://en.wikipedia.org/wiki/Butter');
   assert.ok(!isBlocked(wiki), 'free again after the hour');
+});
+
+await t('when one-off blocks overlap, the one that ends last wins', async () => {
+  const sub = open(11, 'https://news.detik.com/');
+  await click('block:30', sub);
+  await click('block:120', { id: 12, url: 'https://detik.com/' }); // covers the subdomain too
+  await visit(sub, 'https://news.detik.com/');
+  assert.equal(Number(blockedParams(sub).get('t')), fake.now + 120 * MIN);
 });
 
 await t('"Always" adds the site to a Blocked sites set, created once', async () => {
@@ -416,21 +323,43 @@ await t('"Always" adds the site to a Blocked sites set, created once', async () 
   assert.equal(blockedParams(a).get('n'), 'Blocked sites');
 });
 
+await t('"Always" does not say "Blocked" when the set leaves the site open', async () => {
+  const editQuick = (change: Partial<BlockSet>) =>
+    db.saveSettings((s) => ({
+      blockSets: s.blockSets.map((x) => (x.id === bs.QUICK_SET_ID ? { ...x, ...change } : x))
+    }));
+  const shop = open(13, 'https://shop.example.net/');
+  for (const change of [
+    { enabled: false },
+    { enabled: true, sites: ['+example.net'] },
+    { sites: [], periods: '0000-0001' }
+  ]) {
+    await editQuick(change);
+    await click('block:always', shop);
+    assert.ok(!isBlocked(shop));
+    assert.equal(fake.notifications.at(-1)!.title, 'Not blocked yet: shop.example.net');
+  }
+  await editQuick({ periods: '0000-2400' });
+  await click('block:always', shop);
+  assert.ok(isBlocked(shop));
+  assert.equal(fake.notifications.at(-1)!.title, 'Blocked: shop.example.net');
+});
+
 await t('"Set a daily limit" writes, removes, and hands "Custom…" to the dashboard', async () => {
   const shop = open(8, 'https://www.tokopedia.com/cart');
   await click('limit:30', shop);
   assert.equal((await db.getSettings()).limits['tokopedia.com'], 30);
-  assert.match(notes.at(-1)!.message, /30 min a day/);
+  assert.match(fake.notifications.at(-1)!.message, /30 min a day/);
   await click('limit:none', shop);
   assert.equal('tokopedia.com' in (await db.getSettings()).limits, false);
   await click('limit:custom', shop);
-  assert.equal(created.at(-1), 'chrome-extension://fake/dashboard.html#sites/tokopedia.com');
+  assert.equal(fake.created.at(-1), 'chrome-extension://fake/dashboard.html#sites/tokopedia.com');
 });
 
 await t('the menu does nothing on a page that is not a website', async () => {
-  const before = notes.length;
+  const before = fake.notifications.length;
   await click('block:60', { id: 9, url: 'chrome://settings/' });
-  assert.equal(notes.length, before);
+  assert.equal(fake.notifications.length, before);
 });
 
 await t('a lockdown and a site block made at the same moment both stick', async () => {
@@ -442,8 +371,7 @@ await t('a lockdown and a site block made at the same moment both stick', async 
   ]);
   const res = await send({ type: 'blockStatus' });
   assert.equal(res.sets.focus.reason, 'lockdown');
-  assert.ok(res.siteBlocks['imdb.com'] > now, 'the site block survived');
+  assert.ok(res.siteBlocks['imdb.com'] > fake.now, 'the site block survived');
 });
 
-Date.now = realNow;
-console.log(`\n${pass} checks passed`);
+report();

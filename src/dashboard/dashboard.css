@@ -45,8 +45,6 @@ header.top .sub {
   padding: 5px 11px;
   font-size: 13px;
   color: var(--text-secondary);
-}
-.seg button {
   border-radius: var(--radius-inner);
 }
 .seg button[aria-pressed='true'],
@@ -219,18 +217,6 @@ tr.sub td {
 tr.sub td:first-child {
   padding-left: 30px;
 }
-.tdname {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--series-1);
-  flex: none;
-}
 .rowtools {
   display: flex;
   gap: 2px;
@@ -258,7 +244,8 @@ tr:hover .rowtools {
   gap: 4px;
   margin-bottom: 16px;
 }
-.field label {
+.field label,
+.field-label {
   font-size: 13px;
   font-weight: 500;
 }
@@ -352,26 +339,13 @@ fieldset:disabled {
   border-top: 1px solid var(--border);
   flex-wrap: wrap;
 }
-.field-label {
-  font-size: 13px;
-  font-weight: 500;
-}
 textarea {
-  font: inherit;
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.5;
   padding: 7px 9px;
-  border-radius: var(--radius-element);
-  border: 1px solid var(--color-border-control);
-  background: var(--surface-1);
-  color: var(--text-primary);
   resize: vertical;
   width: 100%;
-}
-textarea:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 input[aria-invalid='true'] {
   border-color: var(--color-error);
@@ -390,7 +364,9 @@ input[aria-invalid='true'] {
   font-size: 13px;
 }
 .daypick button[aria-pressed='true'],
-.daypick button[aria-pressed='true']:hover:not(:disabled) {
+.daypick button[aria-pressed='true']:hover:not(:disabled),
+.catchip[aria-pressed='true'],
+.catchip[aria-pressed='true']:hover:not(:disabled) {
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
@@ -437,11 +413,6 @@ input[aria-invalid='true'] {
   font-size: 12px;
   color: var(--text-secondary);
 }
-.catchip[aria-pressed='true'],
-.catchip[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
 .catchip[aria-pressed='true'] .mono {
   color: inherit;
 }
@@ -461,6 +432,7 @@ input[aria-invalid='true'] {
   width: 10px;
   height: 10px;
   border-radius: 3px;
+  flex: none;
 }
 .swatch.tone-blue {
   background: #225bff;
